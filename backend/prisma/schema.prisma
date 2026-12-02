@@ -1,0 +1,703 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  ADMIN
+  COLLEGE_COORDINATOR
+  TRAINER
+  STUDENT
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VerificationStatus {
+  PENDING
+  INVITED
+  VERIFIED
+  MISMATCH
+  REVOKED
+}
+
+enum OrgKind {
+  PRODUCTION
+  SANDBOX
+}
+
+enum SandboxType {
+  PRODUCTION
+  DEVELOPER
+  DEVELOPER_PRO
+  PARTIAL_COPY
+  FULL
+}
+
+enum OAuthFlowType {
+  STUDENT_SANDBOX
+  ADMIN_SANDBOX
+  TRAINER_PRODUCTION
+  COORDINATOR_PRODUCTION
+}
+
+enum LoginStatus {
+  SUCCESS
+  FAILED
+}
+
+enum InvitationStatus {
+  PENDING
+  SENT
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  code        RoleCode         @unique
+  name        String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  module      String
+  description String?
+  createdAt   DateTime         @default(now())
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id                 String                      @id @default(cuid())
+  email              String                      @unique
+  fullName           String
+  passwordHash       String?
+  roleId             String
+  role               Role                        @relation(fields: [roleId], references: [id])
+  salesforceUserId   String?
+  salesforceUsername String?
+  isActive           Boolean                     @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+  deletedAt          DateTime?
+
+  studentProfile     Student?
+  trainerProfile     Trainer?
+  coordinatorProfile Coordinator?
+  oauthConnections   SalesforceOAuthConnection[]
+  sessions           StudentSession[]
+  loginHistory       LoginHistory[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  createdCollections PostmanCollection[]
+  collectionVersions PostmanCollectionVersion[]
+  assignmentsMade    StudentSandboxAssignment[]  @relation("AssignedBy")
+  invitationsSent    Invitation[]
+  settingsUpdated    SystemSetting[]
+
+  @@index([roleId])
+  @@index([salesforceUserId])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model College {
+  id              String                     @id @default(cuid())
+  name            String
+  code            String                     @unique
+  email           String                     @unique
+  contactNumber   String
+  address         String
+  coordinatorName String
+  status          RecordStatus               @default(ACTIVE)
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  deletedAt       DateTime?
+
+  courses         Course[]
+  batches         Batch[]
+  students        Student[]
+  trainers        Trainer[]
+  coordinators    Coordinator[]
+  salesforceOrgs  SalesforceOrg[]
+  assignments     StudentSandboxAssignment[]
+  loginHistory    LoginHistory[]
+  auditLogs       AuditLog[]
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("colleges")
+}
+
+model Course {
+  id          String       @id @default(cuid())
+  collegeId   String
+  college     College      @relation(fields: [collegeId], references: [id])
+  name        String
+  code        String
+  description String?
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+
+  batches     Batch[]
+  students    Student[]
+
+  @@unique([collegeId, code])
+  @@index([collegeId])
+  @@map("courses")
+}
+
+model Trainer {
+  id                           String       @id @default(cuid())
+  trainerId                    String       @unique
+  userId                       String       @unique
+  user                         User         @relation(fields: [userId], references: [id])
+  fullName                     String
+  email                        String       @unique
+  mobileNumber                 String
+  salesforceProductionUsername String       @unique
+  salesforceUserId             String?      @unique
+  collegeId                    String?
+  college                      College?     @relation(fields: [collegeId], references: [id])
+  status                       RecordStatus @default(ACTIVE)
+  createdAt                    DateTime     @default(now())
+  updatedAt                    DateTime     @updatedAt
+  deletedAt                    DateTime?
+
+  batches                      Batch[]
+  students                     Student[]
+
+  @@index([collegeId])
+  @@index([status])
+  @@map("trainers")
+}
+
+model Coordinator {
+  id                           String       @id @default(cuid())
+  coordinatorCode              String       @unique
+  userId                       String       @unique
+  user                         User         @relation(fields: [userId], references: [id])
+  fullName                     String
+  email                        String       @unique
+  mobileNumber                 String
+  salesforceProductionUsername String       @unique
+  salesforceUserId             String?      @unique
+  collegeId                    String
+  college                      College      @relation(fields: [collegeId], references: [id])
+  accessScope                  Json?
+  status                       RecordStatus @default(ACTIVE)
+  createdAt                    DateTime     @default(now())
+  updatedAt                    DateTime     @updatedAt
+  deletedAt                    DateTime?
+
+  @@index([collegeId])
+  @@index([status])
+  @@map("coordinators")
+}
+
+model Batch {
+  id               String                     @id @default(cuid())
+  name             String
+  code             String                     @unique
+  collegeId        String
+  college          College                    @relation(fields: [collegeId], references: [id])
+  courseId         String?
+  course           Course?                    @relation(fields: [courseId], references: [id])
+  trainerId        String?
+  trainer          Trainer?                   @relation(fields: [trainerId], references: [id])
+  sandboxOrgId     String?
+  sandboxOrg       SalesforceOrg?             @relation("BatchSandbox", fields: [sandboxOrgId], references: [id])
+  startDate        DateTime
+  endDate          DateTime?
+  status           RecordStatus               @default(ACTIVE)
+  description      String?
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  deletedAt        DateTime?
+
+  students         Student[]
+  assignments      StudentSandboxAssignment[]
+
+  @@index([collegeId])
+  @@index([trainerId])
+  @@index([sandboxOrgId])
+  @@map("batches")
+}
+
+model SalesforceOrg {
+  id                 String                      @id @default(cuid())
+  name               String
+  orgId              String                      @unique
+  instanceUrl        String
+  loginUrl           String
+  orgKind            OrgKind                     @default(SANDBOX)
+  sandboxType        SandboxType                 @default(DEVELOPER)
+  status             RecordStatus                @default(ACTIVE)
+  capacity           Int?
+  description        String?
+  collegeId          String?
+  college            College?                    @relation(fields: [collegeId], references: [id])
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+  deletedAt          DateTime?
+
+  configuration      SandboxConfiguration?
+  apiConfig          ApiConfiguration?
+  batches            Batch[]                     @relation("BatchSandbox")
+  assignedStudents   Student[]                   @relation("StudentAssignedSandbox")
+  assignments        StudentSandboxAssignment[]
+  postmanCollections PostmanCollection[]
+  oauthConnections   SalesforceOAuthConnection[]
+  oauthStates        OAuthState[]
+  sessions           StudentSession[]
+  loginHistory         LoginHistory[]
+  auditLogs            AuditLog[]
+  metadataSyncHistory  MetadataSyncHistory[]
+  metadataCache        SandboxMetadataCache[]
+  salesforceApiLogs    SalesforceApiLog[]
+
+  @@index([orgKind, status])
+  @@index([collegeId])
+  @@map("salesforce_orgs")
+}
+
+model SandboxConfiguration {
+  id                   String        @id @default(cuid())
+  salesforceOrgId      String        @unique
+  salesforceOrg        SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  oauthClientId        String
+  oauthClientSecretEnc String
+  apiVersion           String        @default("v66.0")
+  callbackUrl          String
+  scopes               String        @default("api refresh_token openid profile email")
+  lastTestedAt         DateTime?
+  lastTestStatus       String?
+  lastTestMessage      String?
+  extraConfig          Json?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@map("sandbox_configurations")
+}
+
+model ApiConfiguration {
+  id                String        @id @default(cuid())
+  salesforceOrgId   String        @unique
+  salesforceOrg     SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  authEndpoint      String        @default("/services/oauth2/authorize")
+  tokenEndpoint     String        @default("/services/oauth2/token")
+  userInfoEndpoint  String        @default("/services/oauth2/userinfo")
+  sobjectsEndpoint  String        @default("/services/data/{{version}}/sobjects/")
+  queryEndpoint     String        @default("/services/data/{{version}}/query/")
+  toolingEndpoint   String        @default("/services/data/{{version}}/tooling/query/")
+  defaultHeaders    Json?
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@map("api_configurations")
+}
+
+model PostmanCollection {
+  id              String                     @id @default(cuid())
+  salesforceOrgId String
+  salesforceOrg   SalesforceOrg              @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  name            String
+  postmanId       String?
+  schemaUrl       String?
+  description     String?
+  activeVersionId String?
+  createdById     String?
+  createdBy       User?                      @relation(fields: [createdById], references: [id])
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  versions        PostmanCollectionVersion[]
+
+  @@index([salesforceOrgId])
+  @@map("postman_collections")
+}
+
+model PostmanCollectionVersion {
+  id              String            @id @default(cuid())
+  collectionId    String
+  collection      PostmanCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  versionNumber   Int
+  fileName        String
+  rawSanitized    Json
+  endpoints       Json
+  endpointCount   Int               @default(0)
+  uploadedById    String?
+  uploadedBy      User?             @relation(fields: [uploadedById], references: [id])
+  notes           String?
+  createdAt       DateTime          @default(now())
+
+  @@unique([collectionId, versionNumber])
+  @@index([collectionId])
+  @@map("postman_collection_versions")
+}
+
+model Student {
+  id                 String                     @id @default(cuid())
+  studentId          String                     @unique
+  userId             String                     @unique
+  user               User                       @relation(fields: [userId], references: [id])
+  fullName           String
+  email              String                     @unique
+  mobileNumber       String
+  collegeId          String
+  college            College                    @relation(fields: [collegeId], references: [id])
+  courseId           String?
+  course             Course?                    @relation(fields: [courseId], references: [id])
+  batchId            String
+  batch              Batch                      @relation(fields: [batchId], references: [id])
+  trainerId                  String?
+  trainer                    Trainer?                   @relation(fields: [trainerId], references: [id])
+  salesforceUsername         String                     @unique
+  salesforceEmail            String?
+  salesforceUserId           String?
+  salesforceOrganizationId   String?
+  assignedSandboxId          String?
+  assignedSandbox            SalesforceOrg?             @relation("StudentAssignedSandbox", fields: [assignedSandboxId], references: [id])
+  salesforceSandboxName      String?
+  verificationStatus         VerificationStatus         @default(PENDING)
+  status                     RecordStatus               @default(ACTIVE)
+  enrollmentDate             DateTime                   @default(now())
+  lastSuccessfulLoginAt      DateTime?
+  lastLoginAttemptAt         DateTime?
+  createdAt                  DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  deletedAt          DateTime?
+
+  assignments        StudentSandboxAssignment[]
+  sessions           StudentSession[]
+  oauthStates        OAuthState[]
+  loginHistory       LoginHistory[]
+  auditLogs          AuditLog[]
+  invitations        Invitation[]
+
+  @@unique([assignedSandboxId, salesforceUserId])
+  @@index([collegeId])
+  @@index([batchId])
+  @@index([trainerId])
+  @@index([assignedSandboxId])
+  @@index([salesforceUserId])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("students")
+}
+
+model StudentSandboxAssignment {
+  id              String        @id @default(cuid())
+  studentId       String
+  student         Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  salesforceOrgId String
+  salesforceOrg   SalesforceOrg @relation(fields: [salesforceOrgId], references: [id])
+  collegeId       String
+  college         College       @relation(fields: [collegeId], references: [id])
+  batchId         String?
+  batch           Batch?        @relation(fields: [batchId], references: [id])
+  assignedById    String?
+  assignedBy      User?         @relation("AssignedBy", fields: [assignedById], references: [id])
+  isActive        Boolean       @default(true)
+  assignedAt      DateTime      @default(now())
+  revokedAt       DateTime?
+  revokeReason    String?
+
+  @@index([studentId, isActive])
+  @@index([salesforceOrgId, isActive])
+  @@index([collegeId])
+  @@map("student_sandbox_assignments")
+}
+
+model SalesforceOAuthConnection {
+  id                 String        @id @default(cuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  salesforceOrgId    String
+  salesforceOrg      SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  salesforceUserId   String
+  salesforceUsername String
+  accessTokenEnc     String
+  refreshTokenEnc    String?
+  instanceUrl        String
+  scope              String?
+  expiresAt          DateTime?
+  lastVerifiedAt     DateTime      @default(now())
+  isRevoked          Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([userId, salesforceOrgId])
+  @@index([salesforceOrgId])
+  @@map("salesforce_oauth_connections")
+}
+
+model OAuthState {
+  id              String        @id @default(cuid())
+  state           String        @unique
+  codeVerifier    String
+  flowType        OAuthFlowType
+  studentId       String?
+  student         Student?      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  expectedUserId  String?
+  salesforceOrgId String
+  salesforceOrg   SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  frontendOrigin  String?
+  redirectPath    String?
+  ipAddress       String?
+  userAgent       String?
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+model StudentSession {
+  id              String         @id @default(cuid())
+  tokenHash       String         @unique
+  csrfToken       String
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId       String?
+  student         Student?       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  salesforceOrgId String?
+  salesforceOrg   SalesforceOrg? @relation(fields: [salesforceOrgId], references: [id])
+  verifiedOrgId   String?
+  roleCode        RoleCode
+  ipAddress       String?
+  userAgent       String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  revokeReason    String?
+  createdAt       DateTime       @default(now())
+  lastActiveAt    DateTime       @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([studentId, revokedAt])
+  @@index([expiresAt])
+  @@map("student_sessions")
+}
+
+model LoginHistory {
+  id              String         @id @default(cuid())
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  studentId       String?
+  student         Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  collegeId       String?
+  college         College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  salesforceOrgId String?
+  salesforceOrg   SalesforceOrg? @relation(fields: [salesforceOrgId], references: [id], onDelete: SetNull)
+  identifier      String
+  authFlow        String
+  status          LoginStatus
+  failureReason   String?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime       @default(now())
+
+  @@index([status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([userId, createdAt])
+  @@map("login_history")
+}
+
+model AuditLog {
+  id            String         @id @default(cuid())
+  userId        String?
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action        String
+  status        String         @default("SUCCESS")
+  failureReason String?
+  ipAddress     String?
+  userAgent     String?
+  collegeId     String?
+  college       College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  studentId     String?
+  student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  sandboxOrgId  String?
+  sandboxOrg    SalesforceOrg? @relation(fields: [sandboxOrgId], references: [id], onDelete: SetNull)
+  metadata      Json?
+  createdAt     DateTime       @default(now())
+
+  @@index([action, createdAt])
+  @@index([userId, createdAt])
+  @@index([collegeId, createdAt])
+  @@index([studentId, createdAt])
+  @@index([sandboxOrgId, createdAt])
+  @@map("audit_logs")
+}
+
+model Invitation {
+  id          String           @id @default(cuid())
+  studentId   String
+  student     Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  email       String
+  token       String           @unique
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdById String?
+  createdBy   User?            @relation(fields: [createdById], references: [id])
+  createdAt   DateTime         @default(now())
+
+  @@index([studentId])
+  @@map("invitations")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model MetadataSyncHistory {
+  id                       String           @id @default(cuid())
+  salesforceOrgId          String
+  salesforceOrg            SalesforceOrg    @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  salesforceOrganizationId String
+  studentId                String?
+  triggeredByUserId        String?
+  syncJobId                String?
+  syncJob                  MetadataSyncJob? @relation(fields: [syncJobId], references: [id], onDelete: SetNull)
+  triggerMode              String           @default("MANUAL")
+  syncScope                String           @default("FULL")
+  status                   String           @default("SUCCESS")
+  sampleObjectName         String?
+  totalObjectsCount        Int              @default(0)
+  standardObjectsCount     Int              @default(0)
+  customObjectsCount       Int              @default(0)
+  totalFieldsCount         Int              @default(0)
+  apexClassesCount         Int              @default(0)
+  apexTriggersCount        Int              @default(0)
+  validationRulesCount     Int              @default(0)
+  flowsCount               Int              @default(0)
+  recordTypesCount         Int              @default(0)
+  profilesCount            Int              @default(0)
+  permissionSetsCount      Int              @default(0)
+  customTabsCount          Int              @default(0)
+  auraCount                Int              @default(0)
+  lwcCount                 Int              @default(0)
+  failedModules            Json?
+  errorMessage             String?
+  durationMs               Int?
+  startedAt                DateTime         @default(now())
+  completedAt              DateTime?
+
+  @@index([salesforceOrgId, startedAt])
+  @@index([salesforceOrganizationId])
+  @@index([studentId, startedAt])
+  @@index([syncJobId])
+  @@map("metadata_sync_history")
+}
+
+model MetadataSyncJob {
+  id                String                @id @default(cuid())
+  triggeredByUserId String?
+  scope             String                @default("ALL_SANDBOXES")
+  status            String                @default("QUEUED")
+  totalOrgs         Int                   @default(0)
+  completedOrgs     Int                   @default(0)
+  failedOrgs        Int                   @default(0)
+  targetOrgIds      Json?
+  summaryJson       Json?
+  errorMessage      String?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime              @default(now())
+  history           MetadataSyncHistory[]
+
+  @@index([status, createdAt])
+  @@map("metadata_sync_jobs")
+}
+
+model SandboxMetadataCache {
+  id                       String        @id @default(cuid())
+  salesforceOrgId          String
+  salesforceOrg            SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  salesforceOrganizationId String
+  moduleKey                String
+  payloadJson              Json
+  recordCount              Int           @default(0)
+  syncedAt                 DateTime      @default(now())
+  expiresAt                DateTime?
+
+  @@unique([salesforceOrgId, moduleKey])
+  @@index([salesforceOrgId, salesforceOrganizationId])
+  @@map("sandbox_metadata_cache")
+}
+
+model SalesforceApiLog {
+  id                       String         @id @default(cuid())
+  salesforceOrgId          String?
+  salesforceOrg            SalesforceOrg? @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  salesforceOrganizationId String?
+  userId                   String?
+  studentId                String?
+  endpoint                 String
+  httpMethod               String         @default("GET")
+  statusCode               Int?
+  success                  Boolean        @default(true)
+  durationMs               Int?
+  errorMessage             String?
+  createdAt                DateTime       @default(now())
+
+  @@index([salesforceOrgId, createdAt])
+  @@index([studentId, createdAt])
+  @@map("salesforce_api_logs")
+}

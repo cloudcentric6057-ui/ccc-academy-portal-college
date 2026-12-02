@@ -1,0 +1,172 @@
+import { Controller, Get, Post, Param, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { RoleCode } from '@prisma/client';
+import { SalesforceApiService } from './salesforce-api.service';
+import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+
+@ApiTags('Salesforce Sandbox Sync & Overview')
+@Controller('salesforce')
+@Roles(RoleCode.STUDENT)
+@RequirePermissions('salesforce:explore')
+export class SalesforceOverviewController {
+  constructor(private readonly sfApi: SalesforceApiService) {}
+
+  @Get('overview')
+  getOverview(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getSandboxMetadataOverview(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Post('sync')
+  syncAll(@CurrentUser() user: AuthenticatedContextUser) {
+    return this.sfApi.getSandboxMetadataOverview(user, true);
+  }
+}
+
+@ApiTags('Salesforce Object Explorer')
+@Controller('salesforce/objects')
+@Roles(RoleCode.STUDENT)
+@RequirePermissions('salesforce:explore')
+export class SalesforceObjectsController {
+  constructor(private readonly sfApi: SalesforceApiService) {}
+
+  @Get()
+  listObjects(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('search') search?: string,
+    @Query('type') type?: 'all' | 'standard' | 'custom',
+    @Query('sortBy') sortBy?: 'name' | 'label' | 'custom',
+    @Query('sortDir') sortDir?: 'ASC' | 'DESC',
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.listObjects(user, search, type || 'all', {
+      sortBy,
+      sortDir,
+      page,
+      limit,
+      refresh: refresh === 'true' || refresh === '1',
+    });
+  }
+
+  @Get(':apiName')
+  describeObject(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Param('apiName') apiName: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.describeObject(user, apiName, refresh === 'true' || refresh === '1');
+  }
+}
+
+@ApiTags('Salesforce Records Explorer')
+@Controller('salesforce/records')
+@Roles(RoleCode.STUDENT)
+@RequirePermissions('salesforce:explore')
+export class SalesforceRecordsController {
+  constructor(private readonly sfApi: SalesforceApiService) {}
+
+  @Get(':apiName')
+  queryRecords(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Param('apiName') apiName: string,
+    @Query('search') search?: string,
+    @Query('filterField') filterField?: string,
+    @Query('filterValue') filterValue?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: 'ASC' | 'DESC',
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.sfApi.queryRecords(user, apiName, {
+      search,
+      filterField,
+      filterValue,
+      sortBy,
+      sortDir,
+      page,
+      limit,
+    });
+  }
+
+  @Get(':apiName/:recordId')
+  getRecordDetail(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Param('apiName') apiName: string,
+    @Param('recordId') recordId: string,
+  ) {
+    return this.sfApi.getRecordDetail(user, apiName, recordId);
+  }
+}
+
+@ApiTags('Salesforce Metadata & Tooling')
+@Controller('salesforce/metadata')
+@Roles(RoleCode.STUDENT)
+@RequirePermissions('salesforce:explore')
+export class SalesforceMetadataController {
+  constructor(private readonly sfApi: SalesforceApiService) {}
+
+  @Get('apex-classes')
+  apexClasses(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getApexClasses(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('apex-classes/:recordId')
+  apexClassDetail(@CurrentUser() user: AuthenticatedContextUser, @Param('recordId') recordId: string) {
+    return this.sfApi.getApexClassDetail(user, recordId);
+  }
+
+  @Get('apex-triggers')
+  apexTriggers(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getApexTriggers(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('flows')
+  flows(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getFlows(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('validation-rules')
+  validationRules(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getValidationRules(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('validation-rules/:recordId')
+  validationRuleDetail(@CurrentUser() user: AuthenticatedContextUser, @Param('recordId') recordId: string) {
+    return this.sfApi.getValidationRuleDetail(user, recordId);
+  }
+
+  @Get('record-types')
+  recordTypes(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('sobjectType') sobjectType?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.getRecordTypes(user, sobjectType, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('profiles')
+  profiles(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getProfiles(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('permission-sets')
+  permissionSets(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getPermissionSets(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('custom-tabs')
+  customTabs(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getCustomTabs(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('aura')
+  aura(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getAuraComponents(user, refresh === 'true' || refresh === '1');
+  }
+
+  @Get('lwc')
+  lwc(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
+    return this.sfApi.getLwcComponents(user, refresh === 'true' || refresh === '1');
+  }
+}

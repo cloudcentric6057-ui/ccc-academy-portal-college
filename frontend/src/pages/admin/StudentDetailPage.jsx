@@ -1,0 +1,214 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import PageHeader from '../../components/common/PageHeader.jsx';
+import Card from '../../components/common/Card.jsx';
+import Icon from '../../components/common/Icon.jsx';
+import EmptyState from '../../components/common/EmptyState.jsx';
+import { PageSkeleton } from '../../components/common/Skeleton.jsx';
+import { StatusBadge, VerificationBadge, LoginStatusBadge } from '../../components/common/Badge.jsx';
+import { studentsService, authService } from '../../services/portal.service.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
+import { btnClass, GRID_2, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
+
+export default function StudentDetailPage() {
+  const { id } = useParams();
+  const { roleCode } = useAuth();
+  const showToast = useToast();
+  const [student, setStudent] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    studentsService
+      .get(id)
+      .then(setStudent)
+      .catch((e) => showToast(e.message, 'error'))
+      .finally(() => setLoading(false));
+  }, [id, showToast]);
+
+  if (loading) return <PageSkeleton />;
+  if (!student) return <EmptyState title="Student not found" icon="users" />;
+
+  const handleRevoke = async () => {
+    try {
+      await authService.revokeUserSessions(student.userId);
+      showToast('All active sessions for this student have been revoked.');
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  };
+
+  return (
+    <>
+      <Link className="inline-flex items-center gap-1 font-semibold text-[13px] mb-2.5 text-[#4d595e]" to="/admin/students">
+        <Icon name="chevL" size={16} /> Back to Students
+      </Link>
+
+      <PageHeader
+        title={student.fullName}
+        sub={
+          <span className="inline-flex items-center gap-2 flex-wrap">
+            <span>{student.studentId}</span>
+            <StatusBadge status={student.status} />
+            <VerificationBadge status={student.verificationStatus} />
+          </span>
+        }
+        actions={
+          ['SUPER_ADMIN', 'ADMIN'].includes(roleCode) ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link to={`/admin/students/${student.id}/salesforce`} className={btnClass('primary')}>
+                <Icon name="database" size={16} /> Inspect Sandbox Data
+              </Link>
+              <button type="button" className={btnClass('secondary')} onClick={handleRevoke}>
+                <Icon name="lock" size={16} /> Revoke Active Sessions
+              </button>
+            </div>
+          ) : null
+        }
+      />
+
+      <div className={GRID_2}>
+        <Card title="Student Information">
+          <dl className={KV_CLS}>
+            <dt>Email</dt>
+            <dd>{student.email}</dd>
+            <dt>Mobile</dt>
+            <dd>{student.mobileNumber}</dd>
+            <dt>College</dt>
+            <dd>
+              {student.college?.name} ({student.college?.code})
+            </dd>
+            <dt>Course / Batch</dt>
+            <dd>
+              {student.course?.name || '—'} · {student.batch?.code}
+            </dd>
+            <dt>Trainer</dt>
+            <dd>{student.trainer?.fullName || 'Unassigned'}</dd>
+            <dt>SF Username</dt>
+            <dd>
+              <code className="font-mono">{student.salesforceUsername}</code>
+            </dd>
+            <dt>SF Email</dt>
+            <dd>{student.salesforceEmail || student.email}</dd>
+            <dt>SF User ID</dt>
+            <dd>
+              <code className="font-mono">{student.salesforceUserId || 'Verified upon first OAuth sign-in'}</code>
+            </dd>
+            <dt>SF Org ID</dt>
+            <dd>
+              <code className="font-mono">{student.salesforceOrganizationId || student.assignedSandbox?.orgId || '—'}</code>
+            </dd>
+            <dt>Enrolled</dt>
+            <dd>{new Date(student.enrollmentDate).toLocaleDateString()}</dd>
+            <dt>Last Login</dt>
+            <dd>{student.lastSuccessfulLoginAt ? new Date(student.lastSuccessfulLoginAt).toLocaleString() : 'Never'}</dd>
+            <dt>Last Attempt</dt>
+            <dd>{student.lastLoginAttemptAt ? new Date(student.lastLoginAttemptAt).toLocaleString() : '—'}</dd>
+            <dt>Created / Updated</dt>
+            <dd className="text-[12px] text-[#4d595e]">
+              {new Date(student.createdAt).toLocaleDateString()} · {new Date(student.updatedAt).toLocaleDateString()}
+            </dd>
+          </dl>
+        </Card>
+
+        <Card title="Assigned Salesforce Sandbox">
+          {student.assignedSandbox ? (
+            <dl className={KV_CLS}>
+              <dt>Sandbox Name</dt>
+              <dd>
+                <b>{student.assignedSandbox.name}</b>
+              </dd>
+              <dt>Organization ID</dt>
+              <dd>
+                <code className="font-mono">{student.assignedSandbox.orgId}</code>
+              </dd>
+              <dt>Instance URL</dt>
+              <dd>{student.assignedSandbox.instanceUrl}</dd>
+              <dt>API Version</dt>
+              <dd>{student.assignedSandbox.configuration?.apiVersion || 'v66.0'}</dd>
+              <dt>Status</dt>
+              <dd>
+                <StatusBadge status={student.assignedSandbox.status} />
+              </dd>
+            </dl>
+          ) : (
+            <EmptyState title="No Sandbox Assigned" msg="Assign a Sandbox from Sandbox Assignments." icon="cloud" />
+          )}
+        </Card>
+      </div>
+
+      <div className={`${GRID_2} mt-5`}>
+        <Card title="Sandbox Assignment History" flush>
+          {student.assignments?.length ? (
+            <div className="overflow-x-auto">
+              <table className={TABLE_CLS}>
+                <thead>
+                  <tr>
+                    <th className={TH_CLS}>Sandbox</th>
+                    <th className={TH_CLS}>Status</th>
+                    <th className={TH_CLS}>Assigned At</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {student.assignments.map((a) => (
+                    <tr key={a.id} className={TBODY_TR_CLS}>
+                      <td className={TD_CLS}>
+                        <b>{a.salesforceOrg.name}</b>
+                        <div className="text-[11px] font-mono text-[#4d595e]">{a.salesforceOrg.orgId}</div>
+                      </td>
+                      <td className={TD_CLS}>
+                        <StatusBadge status={a.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                      </td>
+                      <td className={`${TD_CLS} text-[12px] text-[#4d595e]`}>
+                        {new Date(a.assignedAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-6">
+              <EmptyState title="No assignments yet" icon="link" />
+            </div>
+          )}
+        </Card>
+
+        <Card title="Student Login History" flush>
+          {student.loginHistory?.length ? (
+            <div className="overflow-x-auto">
+              <table className={TABLE_CLS}>
+                <thead>
+                  <tr>
+                    <th className={TH_CLS}>Status</th>
+                    <th className={TH_CLS}>Sandbox</th>
+                    <th className={TH_CLS}>Details</th>
+                    <th className={TH_CLS}>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {student.loginHistory.map((l) => (
+                    <tr key={l.id} className={TBODY_TR_CLS}>
+                      <td className={TD_CLS}>
+                        <LoginStatusBadge status={l.status} />
+                      </td>
+                      <td className={TD_CLS}>{l.salesforceOrg?.name || '—'}</td>
+                      <td className={`${TD_CLS} text-[12px] text-[#4d595e]`}>{l.failureReason || 'Verified'}</td>
+                      <td className={`${TD_CLS} text-[12px] text-[#4d595e]`}>
+                        {new Date(l.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-6">
+              <EmptyState title="No login attempts yet" icon="activity" />
+            </div>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

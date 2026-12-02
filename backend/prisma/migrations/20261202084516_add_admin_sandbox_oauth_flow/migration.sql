@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "OAuthFlowType" ADD VALUE 'ADMIN_SANDBOX';

@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+/* CloudCentric Academy Portal — Tailwind CSS v4 theme tokens & minimal custom primitives */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
+  --color-brand: #3385f0;
+  --color-action: #1a6fe0;
+  --color-action-hover: #1259b8;
+  --color-surface-page: #f4f8fa;
+  --color-surface-raised: #ebf2f5;
+  --color-border-subtle: #dfe8ed;
+  --shadow-card: 0 1px 2px rgba(27, 33, 36, 0.04), 0 6px 20px rgba(27, 33, 36, 0.05);
+  --shadow-1: rgba(0, 0, 0, 0.07) 6px 33px 46px 0, rgba(0, 0, 0, 0.03) 1px 20px 19px 0, rgba(0, 0, 0, 0.01) 2px 10px 10px 0, rgba(0, 0, 0, 0.03) 0 -2px 6px 0;
+}
+
+:root {
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-text-primary: #1b2124;
+  --color-text-secondary: #4d595e;
+  --color-text-tertiary: #9caeb8;
+  --color-surface-page: #f4f8fa;
+  --color-surface-muted: #ffffff;
+  --color-surface-raised: #ebf2f5;
+  --color-border: #dfe8ed;
+  --color-brand: #3385f0;
+  --color-action: #1a6fe0;
+  --color-action-hover: #1259b8;
+  --color-brand-soft: #e6f0fe;
+  --color-success: #12a36b;
+  --color-success-text: #0b7a50;
+  --color-success-soft: #e1f5ec;
+  --color-warning: #e8a317;
+  --color-warning-text: #7d5200;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #e5484d;
+  --color-danger-text: #b4232a;
+  --color-danger-soft: #fdeaea;
+  --color-purple: #7c5cff;
+  --color-purple-text: #5a3fd6;
+  --color-purple-soft: #efeaff;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    font: 400 14px/1.6 var(--font);
+    color: var(--color-text-primary);
+    background: var(--color-surface-page);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4, p {
+    margin: 0;
+  }
+  a {
+    color: var(--color-action);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+/* Animations & pseudo-element effects that cannot be expressed cleanly as utilities alone */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+.btn-loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+.btn-loading::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-color: #fff transparent #fff transparent;
+  animation: spin 0.7s linear infinite;
+}
+.btn-loading-dark::after {
+  border-color: var(--color-action) transparent var(--color-action) transparent;
+}
+
+.badge-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.hero-glow::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  top: -80px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.login-art-bg {
+  background: radial-gradient(900px 500px at 10% 0%, #5aa0f6 0%, transparent 60%), linear-gradient(155deg, #1259b8 0%, #1a6fe0 45%, #3385f0 100%);
+}
+.login-art-bg::before,
+.login-art-bg::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+.login-art-bg::before {
+  width: 420px;
+  height: 420px;
+  right: -140px;
+  bottom: -120px;
+}
+.login-art-bg::after {
+  width: 220px;
+  height: 220px;
+  right: 120px;
+  bottom: 180px;
+}
+
+.timeline-item::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--color-border);
+}
+.timeline-item::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 20px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--color-border);
+}
+.timeline-item:last-child::after {
+  display: none;
+}
+.timeline-done::before {
+  border-color: var(--color-success);
+  background: var(--color-success);
+}
+.timeline-now::before {
+  border-color: var(--color-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

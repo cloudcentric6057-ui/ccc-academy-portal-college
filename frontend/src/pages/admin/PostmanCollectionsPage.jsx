@@ -1,0 +1,260 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import PageHeader from '../../components/common/PageHeader.jsx';
+import Card from '../../components/common/Card.jsx';
+import Icon from '../../components/common/Icon.jsx';
+import FormModal from '../../components/common/FormModal.jsx';
+import EmptyState from '../../components/common/EmptyState.jsx';
+import { Badge } from '../../components/common/Badge.jsx';
+import { postmanService, sandboxesService } from '../../services/portal.service.js';
+import { useToast } from '../../context/ToastContext.jsx';
+import { useConfirm } from '../../context/ConfirmContext.jsx';
+import { btnClass, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
+
+export default function PostmanCollectionsPage() {
+  const showToast = useToast();
+  const confirm = useConfirm();
+
+  const [collections, setCollections] = useState([]);
+  const [sandboxes, setSandboxes] = useState([]);
+  const [filterOrgId, setFilterOrgId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const [selectedEndpoint, setSelectedEndpoint] = useState(null);
+
+  useEffect(() => {
+    sandboxesService.list({ limit: 100 }).then((r) => setSandboxes(r.items || [])).catch(() => {});
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setCollections(await postmanService.list(filterOrgId || undefined));
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [filterOrgId, showToast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleDelete = async (col) => {
+    const ok = await confirm({
+      title: 'Delete Postman collection?',
+      message: `Remove "${col.name}" and all its version history?`,
+      confirmLabel: 'Delete Collection',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await postmanService.remove(col.id);
+      showToast('Collection removed.');
+      load();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Postman Collections"
+        sub="Upload, parse, version, and inspect Salesforce REST & Tooling API collections per Sandbox"
+        actions={
+          <button type="button" className={btnClass('primary')} onClick={() => setImportOpen(true)}>
+            <Icon name="upload" size={16} /> Import Collection JSON
+          </button>
+        }
+      />
+
+      <div className="flex items-center gap-3 mb-5">
+        <select
+          className={`${SELECT_CLS} !w-auto min-w-[240px]`}
+          value={filterOrgId}
+          onChange={(e) => setFilterOrgId(e.target.value)}
+        >
+          <option value="">All Salesforce Orgs</option>
+          {sandboxes.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} ({s.orgId})
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {loading ? (
+        <p className="text-[#4d595e]">Loading collections…</p>
+      ) : collections.length ? (
+        <div className="space-y-5">
+          {collections.map((col) => {
+            const latest = col.versions?.[0];
+            const endpoints = Array.isArray(latest?.endpoints) ? latest.endpoints : [];
+            return (
+              <Card
+                key={col.id}
+                title={col.name}
+                sub={`Org: ${col.salesforceOrg?.name} (${col.salesforceOrg?.orgId}) · v${latest?.versionNumber || 1} · ${endpoints.length} endpoints`}
+                actions={
+                  <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => handleDelete(col)}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                }
+                flush
+              >
+                <div className="overflow-x-auto">
+                  <table className={TABLE_CLS}>
+                    <thead>
+                      <tr>
+                        <th className={TH_CLS}>Method</th>
+                        <th className={TH_CLS}>Name</th>
+                        <th className={TH_CLS}>Category</th>
+                        <th className={TH_CLS}>Path / URL</th>
+                        <th className={TH_CLS} />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {endpoints.map((ep, idx) => (
+                        <tr key={idx} className={TBODY_TR_CLS}>
+                          <td className={TD_CLS}>
+                            <Badge tone="info" plain>
+                              {ep.method}
+                            </Badge>
+                          </td>
+                          <td className={TD_CLS}>
+                            <b>{ep.name}</b>
+                          </td>
+                          <td className={TD_CLS}>{ep.category}</td>
+                          <td className={TD_CLS}>
+                            <code className="font-mono text-[12px] break-all">{ep.rawUrl || ep.path}</code>
+                          </td>
+                          <td className={`${TD_CLS} text-right`}>
+                            <button
+                              type="button"
+                              className={btnClass('secondary', { sm: true })}
+                              onClick={() => setSelectedEndpoint(ep)}
+                            >
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {col.versions?.length > 1 ? (
+                  <div className="px-[22px] py-3 bg-[#f8fbfc] border-t border-[#edf2f5] text-[12px] text-[#4d595e]">
+                    <b>Version History:</b>{' '}
+                    {col.versions
+                      .map((v) => `v${v.versionNumber} (${v.fileName}, ${new Date(v.createdAt).toLocaleDateString()})`)
+                      .join(' · ')}
+                  </div>
+                ) : null}
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card>
+          <EmptyState
+            title="No Postman collections imported yet"
+            msg="Upload your Sandbox Postman collection JSON to parse and bind API templates."
+            icon="terminal"
+          />
+        </Card>
+      )}
+
+      {importOpen ? (
+        <FormModal
+          title="Import Postman Collection JSON"
+          submitLabel="Import & Parse"
+          fields={[
+            {
+              name: 'salesforceOrgId',
+              label: 'Target Salesforce Org / Sandbox',
+              type: 'select',
+              required: true,
+              full: true,
+              options: sandboxes.map((s) => ({ value: s.id, label: `${s.name} (${s.orgId})` })),
+            },
+            {
+              name: 'file',
+              label: 'Postman JSON File',
+              type: 'file',
+              accept: '.json,application/json',
+              required: true,
+              full: true,
+            },
+            { name: 'notes', label: 'Version Notes', full: true },
+          ]}
+          onSubmit={async (v) => {
+            try {
+              const fd = new FormData();
+              fd.append('salesforceOrgId', v.salesforceOrgId);
+              if (v.notes) fd.append('notes', v.notes);
+              fd.append('file', v.file);
+              await postmanService.importFile(fd);
+              showToast('Postman collection imported successfully.');
+              load();
+            } catch (e) {
+              return e.message;
+            }
+          }}
+          onClose={() => setImportOpen(false)}
+        />
+      ) : null}
+
+      {selectedEndpoint ? (
+        <div
+          className="fixed inset-0 bg-[#141c21]/50 grid place-items-center p-5 z-[100]"
+          onClick={() => setSelectedEndpoint(null)}
+        >
+          <div
+            className="bg-white rounded-[14px] shadow-[var(--shadow-1)] w-[min(680px,100%)] max-h-[85vh] overflow-y-auto p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="text-[18px] font-extrabold">{selectedEndpoint.name}</h3>
+              <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => setSelectedEndpoint(null)}>
+                <Icon name="x" />
+              </button>
+            </div>
+            <p className="text-[12px] text-[#4d595e] mb-3">
+              <b>{selectedEndpoint.method}</b> · {selectedEndpoint.category}
+            </p>
+            <div className="space-y-3 text-[13px]">
+              <div>
+                <b>Endpoint URL:</b>
+                <pre className="mt-1 p-3 bg-[#f4f8fa] rounded-[8px] font-mono text-[12px] overflow-x-auto">
+                  {selectedEndpoint.rawUrl}
+                </pre>
+              </div>
+              <div>
+                <b>Query Parameters:</b>
+                <pre className="mt-1 p-3 bg-[#f4f8fa] rounded-[8px] font-mono text-[12px] overflow-x-auto">
+                  {JSON.stringify(selectedEndpoint.queryParams || [], null, 2)}
+                </pre>
+              </div>
+              <div>
+                <b>Headers:</b>
+                <pre className="mt-1 p-3 bg-[#f4f8fa] rounded-[8px] font-mono text-[12px] overflow-x-auto">
+                  {JSON.stringify(selectedEndpoint.headers || [], null, 2)}
+                </pre>
+              </div>
+              {selectedEndpoint.body ? (
+                <div>
+                  <b>Body:</b>
+                  <pre className="mt-1 p-3 bg-[#f4f8fa] rounded-[8px] font-mono text-[12px] overflow-x-auto">
+                    {selectedEndpoint.body}
+                  </pre>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
