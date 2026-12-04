@@ -64,6 +64,22 @@ export function AuthProvider({ children }) {
     [refreshUser],
   );
 
+  const trainerLogin = useCallback(
+    async (salesforceProductionUsername, password) => {
+      await authService.trainerPasswordLogin(salesforceProductionUsername, password);
+      return refreshUser();
+    },
+    [refreshUser],
+  );
+
+  const coordinatorLogin = useCallback(
+    async (salesforceProductionUsername, password) => {
+      await authService.coordinatorPasswordLogin(salesforceProductionUsername, password);
+      return refreshUser();
+    },
+    [refreshUser],
+  );
+
   const logout = useCallback(async () => {
     try {
       await authService.logout();
@@ -91,6 +107,8 @@ export function AuthProvider({ children }) {
         refreshUser,
         adminLogin,
         studentLogin,
+        trainerLogin,
+        coordinatorLogin,
         logout,
         hasPermission,
       }}

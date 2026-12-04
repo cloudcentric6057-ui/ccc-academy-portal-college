@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Modal from '../../components/common/Modal.jsx';
 import FormField from '../../components/common/FormField.jsx';
 import { collegesService, studentsService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { extractSubmissionErrors, validateField, validators } from '../../utils/formValidators.js';
 
 export default function StudentEnrollmentModal({ colleges = [], student = null, defaultCollegeId = '', onSaved, onClose }) {
   const showToast = useToast();
@@ -12,6 +13,9 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
   const [options, setOptions] = useState({ courses: [], batches: [], trainers: [], sandboxes: [] });
   const [loadingOpts, setLoadingOpts] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const submittingRef = useRef(false);
 
   const [form, setForm] = useState({
     studentId: student?.studentId || '',
@@ -50,17 +54,122 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
       .finally(() => setLoadingOpts(false));
   }, [collegeId]);
 
-  const setField = (name, val) => setForm((prev) => ({ ...prev, [name]: val }));
+  const rules = useMemo(
+    () => ({
+      collegeId: {
+        label: 'College',
+        type: 'select',
+        required: true,
+        requiredMessage: 'Please select a College.',
+      },
+      batchId: {
+        label: 'Batch',
+        type: 'select',
+        required: true,
+        requiredMessage: 'Please select a Batch.',
+      },
+      studentId: {
+        label: 'Student ID',
+        required: !isEdit,
+        requiredMessage: 'Student ID is required.',
+        validate: validators.code('Student ID', 'STU1001'),
+      },
+      fullName: {
+        label: 'Student Name',
+        required: true,
+        requiredMessage: 'Student Name is required.',
+        validate: validators.personName('Student Name'),
+      },
+      email: {
+        label: 'Email Address',
+        type: 'email',
+        required: true,
+        requiredMessage: 'Email Address is required.',
+        validate: validators.email(),
+      },
+      mobileNumber: {
+        label: 'Mobile Number',
+        required: true,
+        requiredMessage: 'Mobile Number is required.',
+        validate: validators.phone(),
+      },
+      salesforceUsername: {
+        label: 'Salesforce Sandbox Username',
+        required: true,
+        requiredMessage: 'Salesforce Username is required.',
+      },
+      salesforceEmail: {
+        label: 'Salesforce Email Address',
+        type: 'email',
+        validate: validators.email(),
+      },
+      salesforceUserId: {
+        label: 'Salesforce User ID',
+        validate: validators.sfUserId(),
+      },
+      portalPassword: {
+        label: 'Portal Password',
+        validate: validators.password(),
+      },
+    }),
+    [isEdit],
+  );
+
+  const setField = (name, val) => {
+    const nextForm = { ...form, [name]: val };
+    setForm(nextForm);
+    if (touched[name] || fieldErrors[name]) {
+      const rule = rules[name];
+      const msg = rule ? validateField(rule, val, { ...nextForm, collegeId }) : '';
+      setFieldErrors((prev) => ({ ...prev, [name]: msg }));
+    }
+    if (error) setError('');
+  };
+
+  const handleBlur = (name) => {
+    setTouched((prev) => ({ ...prev, [name]: true }));
+    const rule = rules[name];
+    if (!rule) return;
+    const raw = name === 'collegeId' ? collegeId : form[name];
+    const msg = validateField(rule, raw, { ...form, collegeId });
+    setFieldErrors((prev) => ({ ...prev, [name]: msg }));
+  };
+
+  const handleCollegeChange = (_, val) => {
+    setCollegeId(val);
+    setTouched((prev) => ({ ...prev, collegeId: true }));
+    const msg = validateField(rules.collegeId, val, { ...form, collegeId: val });
+    setFieldErrors((prev) => ({ ...prev, collegeId: msg, batchId: '' }));
+  };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     setError('');
-    if (!collegeId) return setError('Select a College.');
-    if (!form.batchId) return setError('Select a Batch belonging to the selected College.');
-    if (!isEdit && !form.studentId.trim()) return setError('Student ID is required.');
-    if (!form.fullName.trim() || !form.email.trim() || !form.mobileNumber.trim() || !form.salesforceUsername.trim()) {
-      return setError('Full Name, Email, Mobile Number, and Salesforce Username are required.');
+
+    const allValues = { ...form, collegeId };
+    const nextErrors = {};
+    const nextTouched = {};
+    let firstBadField = null;
+
+    Object.entries(rules).forEach(([name, rule]) => {
+      nextTouched[name] = true;
+      const msg = validateField(rule, allValues[name], allValues);
+      if (msg) {
+        nextErrors[name] = msg;
+        if (!firstBadField) firstBadField = name;
+      }
+    });
+
+    setTouched((prev) => ({ ...prev, ...nextTouched }));
+    setFieldErrors(nextErrors);
+
+    if (firstBadField) {
+      const el = document.getElementById(`f-${firstBadField}`);
+      if (el) el.focus();
+      return false;
     }
 
+    submittingRef.current = true;
     try {
       if (isEdit) {
         await studentsService.update(student.id, {
@@ -69,12 +178,12 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           batchId: form.batchId,
           trainerId: form.trainerId || undefined,
           assignedSandboxId: form.assignedSandboxId || '',
-          fullName: form.fullName,
-          email: form.email,
-          mobileNumber: form.mobileNumber,
-          salesforceUsername: form.salesforceUsername,
-          salesforceEmail: form.salesforceEmail || undefined,
-          salesforceUserId: form.salesforceUserId || undefined,
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          mobileNumber: form.mobileNumber.trim(),
+          salesforceUsername: form.salesforceUsername.trim(),
+          salesforceEmail: form.salesforceEmail?.trim() || undefined,
+          salesforceUserId: form.salesforceUserId?.trim() || undefined,
           portalPassword: form.portalPassword || undefined,
           status: form.status,
         });
@@ -82,12 +191,17 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
       } else {
         await studentsService.create({
           ...form,
+          studentId: form.studentId.trim(),
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          mobileNumber: form.mobileNumber.trim(),
+          salesforceUsername: form.salesforceUsername.trim(),
           collegeId,
           courseId: form.courseId || undefined,
           trainerId: form.trainerId || undefined,
           assignedSandboxId: form.assignedSandboxId || undefined,
-          salesforceEmail: form.salesforceEmail || undefined,
-          salesforceUserId: form.salesforceUserId || undefined,
+          salesforceEmail: form.salesforceEmail?.trim() || undefined,
+          salesforceUserId: form.salesforceUserId?.trim() || undefined,
           portalPassword: form.portalPassword || undefined,
         });
         showToast('Student enrolled and invitation generated.');
@@ -95,8 +209,18 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
       onSaved();
       onClose();
     } catch (e) {
-      setError(e.message);
+      const parsed = extractSubmissionErrors(e);
+      if (parsed?.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...parsed.fieldErrors }));
+        const firstServerField = Object.keys(parsed.fieldErrors)[0];
+        const el = document.getElementById(`f-${firstServerField}`);
+        if (el) el.focus();
+      } else {
+        setError(e.message || 'Unable to save student record.');
+      }
       return false;
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -120,8 +244,14 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           type="select"
           required
           value={collegeId}
-          options={colleges.map((c) => ({ value: c.id, label: `${c.name} (${c.code})` }))}
-          onChange={(_, val) => setCollegeId(val)}
+          error={fieldErrors.collegeId || ''}
+          options={
+            colleges.length
+              ? colleges.map((c) => ({ value: c.id, label: `${c.name} (${c.code})` }))
+              : [{ value: '', label: 'No active colleges available' }]
+          }
+          onChange={handleCollegeChange}
+          onBlur={handleBlur}
         />
         <FormField
           name="courseId"
@@ -143,12 +273,14 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           required
           disabled={loadingOpts}
           value={form.batchId}
+          error={fieldErrors.batchId || ''}
           options={
             options.batches.length
               ? options.batches.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` }))
               : [{ value: '', label: 'No active batches in this college' }]
           }
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="trainerId"
@@ -156,6 +288,7 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           type="select"
           disabled={loadingOpts}
           value={form.trainerId}
+          error={fieldErrors.trainerId || ''}
           options={
             options.trainers.length
               ? [{ value: '', label: 'Unassigned' }, ...options.trainers.map((t) => ({ value: t.id, label: t.fullName }))]
@@ -170,6 +303,7 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           full
           disabled={loadingOpts}
           value={form.assignedSandboxId}
+          error={fieldErrors.assignedSandboxId || ''}
           options={
             options.sandboxes.length
               ? [
@@ -189,62 +323,91 @@ export default function StudentEnrollmentModal({ colleges = [], student = null, 
           label="Student ID"
           required
           disabled={isEdit}
-          placeholder="e.g. STU2026001"
+          placeholder="STU1001"
+          hint="Unique alphanumeric ID (e.g. STU1001)"
           value={form.studentId}
+          error={fieldErrors.studentId || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="fullName"
           label="Full Name"
           required
+          placeholder="Rahul Sharma"
+          hint="Alphabetic characters and standard punctuation"
           value={form.fullName}
+          error={fieldErrors.fullName || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="email"
           label="Email Address"
           type="email"
           required
+          placeholder="rahul@example.com"
+          hint="Valid email address (used for portal login)"
           value={form.email}
+          error={fieldErrors.email || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="mobileNumber"
           label="Mobile Number"
+          type="tel"
           required
+          placeholder="+91 9876543210"
+          hint="7–15 digits with optional country code"
           value={form.mobileNumber}
+          error={fieldErrors.mobileNumber || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="salesforceUsername"
           label="Salesforce Sandbox Username"
+          type="text"
           required
-          placeholder="student@cloudcentric.sandbox"
+          placeholder="student@cloudcentric.in.coep2"
+          hint="Must match student's Salesforce Sandbox username"
           value={form.salesforceUsername}
+          error={fieldErrors.salesforceUsername || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="salesforceEmail"
           label="Salesforce Email Address"
           type="email"
-          placeholder="Defaults to registered email if omitted"
+          placeholder="rahul@example.com (optional)"
+          hint="Defaults to registered email if left blank"
           value={form.salesforceEmail}
+          error={fieldErrors.salesforceEmail || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="salesforceUserId"
           label="Salesforce User ID (Optional)"
-          placeholder="Auto-captured on OAuth sign-in"
+          placeholder="005XXXXXXXXXXXX"
+          hint="Optional 15- or 18-character ID starting with 005"
           value={form.salesforceUserId}
+          error={fieldErrors.salesforceUserId || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         <FormField
           name="portalPassword"
-          label={isEdit ? 'Reset Portal Password (Optional)' : 'Portal Login Password (Optional, min 8 chars)'}
+          label={isEdit ? 'Reset Portal Password (Optional)' : 'Portal Login Password (Optional)'}
           type="password"
-          placeholder="Portal login only (NOT Salesforce password)"
+          placeholder="Min 8 chars with letters & numbers"
+          hint="At least 8 characters with letters and numbers (NOT Salesforce password)"
           value={form.portalPassword}
+          error={fieldErrors.portalPassword || ''}
           onChange={setField}
+          onBlur={handleBlur}
         />
         {isEdit ? (
           <FormField

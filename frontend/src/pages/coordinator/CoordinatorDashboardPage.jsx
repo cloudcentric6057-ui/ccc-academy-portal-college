@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { dashboardService } from '../../services/portal.service.js';
+import { authService, dashboardService } from '../../services/portal.service.js';
+import { useToast } from '../../context/ToastContext.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import KpiCard from '../../components/common/KpiCard.jsx';
@@ -11,10 +12,23 @@ import { SkeletonCards } from '../../components/common/Skeleton.jsx';
 import { btnClass, GRID_2, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS, INPUT_CLS } from '../../utils/uiClasses.js';
 
 export default function CoordinatorDashboardPage() {
+  const showToast = useToast();
   const [data, setData] = useState(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [connectingSf, setConnectingSf] = useState(false);
   const [error, setError] = useState('');
+
+  const handleVerifySalesforce = async () => {
+    setConnectingSf(true);
+    try {
+      const res = await authService.connectStaffProduction();
+      window.location.href = res.authorizationUrl;
+    } catch (e) {
+      showToast(e?.message || 'Unable to start Salesforce Production OAuth.', 'error');
+      setConnectingSf(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -53,7 +67,7 @@ export default function CoordinatorDashboardPage() {
     );
   }
 
-  const { coordinator, college, totals = {}, batches = [], trainers = [], students = [], assignments = [] } = data;
+  const { coordinator, college, totals = {}, courses = [], batches = [], trainers = [], students = [], assignments = [], recentActivity = [] } = data;
   const filteredStudents = students.filter((s) => {
     if (!search.trim()) return true;
     const term = search.toLowerCase();
@@ -74,6 +88,9 @@ export default function CoordinatorDashboardPage() {
             <button type="button" className={btnClass('secondary')} onClick={load}>
               <Icon name="refresh" size={16} /> Refresh
             </button>
+            <Link to="/admin/reports" className={btnClass('secondary')}>
+              <Icon name="file" size={16} /> College Reports
+            </Link>
             <Link to="/admin/students" className={btnClass('primary')}>
               <Icon name="users" size={16} /> Manage College Students
             </Link>
@@ -90,21 +107,41 @@ export default function CoordinatorDashboardPage() {
       </div>
 
       <div className={GRID_2}>
-        <Card title="College & Coordinator Scope" sub="Strictly isolated to your assigned campus">
+        <Card
+          title="College & Coordinator Scope"
+          sub="Strictly isolated to your assigned campus"
+          actions={
+            <button
+              type="button"
+              className={btnClass('secondary', { sm: true, loading: connectingSf })}
+              disabled={connectingSf}
+              onClick={handleVerifySalesforce}
+            >
+              <Icon name="cloud" size={14} />{' '}
+              {coordinator?.salesforceUserId ? 'Re-verify SF Production' : 'Verify SF Production (OAuth)'}
+            </button>
+          }
+        >
           <dl className={KV_CLS}>
             <dt>Coordinator</dt>
             <dd>{coordinator?.fullName || '—'}</dd>
             <dt>Coordinator ID</dt>
-            <dd className="font-mono text-[#1a6fe0]">{coordinator?.coordinatorId || '—'}</dd>
+            <dd className="font-mono text-[#1a6fe0]">{coordinator?.coordinatorCode || coordinator?.coordinatorId || '—'}</dd>
             <dt>SF Prod User</dt>
-            <dd className="font-mono text-[12px]">{coordinator?.salesforceUsername || '—'}</dd>
+            <dd className="font-mono text-[12px]">{coordinator?.salesforceUsername || coordinator?.salesforceProductionUsername || '—'}</dd>
             <dt>Assigned College</dt>
             <dd>
               {college?.name} ({college?.code})
             </dd>
+            <dt>Courses</dt>
+            <dd>{courses.length ? courses.map((c) => c.code).join(', ') : '—'}</dd>
             <dt>Campus Status</dt>
             <dd>
               <Badge tone={college?.status === 'ACTIVE' ? 'green' : 'red'}>{college?.status || 'ACTIVE'}</Badge>
+            </dd>
+            <dt>Last Login</dt>
+            <dd className="text-[12.5px] text-[#4d595e]">
+              {coordinator?.lastLoginAt ? new Date(coordinator.lastLoginAt).toLocaleString() : 'Active session'}
             </dd>
           </dl>
         </Card>
@@ -217,6 +254,40 @@ export default function CoordinatorDashboardPage() {
                     </td>
                     <td className={TD_CLS}>
                       <Badge tone={s.status === 'ACTIVE' ? 'green' : 'red'}>{s.status}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Recent College Login & Activity" sub={`Authentication events in ${college?.name || 'your college'}`} flush>
+        {recentActivity.length === 0 ? (
+          <EmptyState icon="activity" title="No Recent Activity" msg="Student and staff logins in your college will appear here." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className={TABLE_CLS}>
+              <thead>
+                <tr>
+                  <th className={TH_CLS}>Timestamp</th>
+                  <th className={TH_CLS}>User / Identifier</th>
+                  <th className={TH_CLS}>Flow</th>
+                  <th className={TH_CLS}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentActivity.map((act) => (
+                  <tr key={act.id} className={TBODY_TR_CLS}>
+                    <td className={`${TD_CLS} text-[12px]`}>{new Date(act.createdAt).toLocaleString()}</td>
+                    <td className={TD_CLS}>
+                      <div className="font-semibold">{act.student?.fullName || act.identifier}</div>
+                      <div className="font-mono text-[11px] text-[#4d595e]">{act.identifier}</div>
+                    </td>
+                    <td className={`${TD_CLS} text-[12px]`}>{act.authFlow}</td>
+                    <td className={TD_CLS}>
+                      <Badge tone={act.status === 'SUCCESS' ? 'green' : 'red'}>{act.status}</Badge>
                     </td>
                   </tr>
                 ))}

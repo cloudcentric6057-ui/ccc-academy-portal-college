@@ -110,6 +110,7 @@ const ROLE_PERMISSION_MAP: Record<RoleCode, string[]> = {
   ],
   TRAINER: [
     'dashboard:trainer',
+    'courses:read',
     'students:read',
     'batches:read',
     'assignments:read',
@@ -365,18 +366,24 @@ async function main() {
     },
   });
 
-  // 4. Seed Trainers (Production OAuth accounts)
+  // 4. Seed Trainers (Portal Password + Production OAuth accounts)
+  const defaultStaffPwHash = await bcrypt.hash(process.env.SEED_STAFF_PASSWORD || 'ChangeMe!Staff123', 12);
+
   const trainerUser1 = await prisma.user.upsert({
     where: { email: 'arjun.mehta@cccinfotech.com' },
     update: {},
     create: {
       email: 'arjun.mehta@cccinfotech.com',
       fullName: 'Arjun Mehta',
+      passwordHash: defaultStaffPwHash,
       roleId: roleRecords[RoleCode.TRAINER],
       salesforceUsername: 'arjun.mehta@cloudcentric.prod',
       isActive: true,
     },
   });
+  if (!trainerUser1.passwordHash) {
+    await prisma.user.update({ where: { id: trainerUser1.id }, data: { passwordHash: defaultStaffPwHash } });
+  }
 
   const trainer1 = await prisma.trainer.upsert({
     where: { trainerId: 'TRN-2026-001' },
@@ -390,6 +397,7 @@ async function main() {
       salesforceProductionUsername: 'arjun.mehta@cloudcentric.prod',
       collegeId: coep.id,
       status: RecordStatus.ACTIVE,
+      passwordUpdatedAt: new Date(),
     },
   });
 
@@ -399,11 +407,15 @@ async function main() {
     create: {
       email: 'neha.verma@cccinfotech.com',
       fullName: 'Neha Verma',
+      passwordHash: defaultStaffPwHash,
       roleId: roleRecords[RoleCode.TRAINER],
       salesforceUsername: 'neha.verma@cloudcentric.prod',
       isActive: true,
     },
   });
+  if (!trainerUser2.passwordHash) {
+    await prisma.user.update({ where: { id: trainerUser2.id }, data: { passwordHash: defaultStaffPwHash } });
+  }
 
   const trainer2 = await prisma.trainer.upsert({
     where: { trainerId: 'TRN-2026-002' },
@@ -417,21 +429,26 @@ async function main() {
       salesforceProductionUsername: 'neha.verma@cloudcentric.prod',
       collegeId: srm.id,
       status: RecordStatus.ACTIVE,
+      passwordUpdatedAt: new Date(),
     },
   });
 
-  // 5. Seed Coordinators (Production OAuth accounts)
+  // 5. Seed Coordinators (Portal Password + Production OAuth accounts)
   const coordUser1 = await prisma.user.upsert({
     where: { email: 'sneha.kulkarni@coep.ac.in' },
     update: {},
     create: {
       email: 'sneha.kulkarni@coep.ac.in',
       fullName: 'Dr. Sneha Kulkarni',
+      passwordHash: defaultStaffPwHash,
       roleId: roleRecords[RoleCode.COLLEGE_COORDINATOR],
       salesforceUsername: 'sneha.kulkarni@cloudcentric.prod',
       isActive: true,
     },
   });
+  if (!coordUser1.passwordHash) {
+    await prisma.user.update({ where: { id: coordUser1.id }, data: { passwordHash: defaultStaffPwHash } });
+  }
 
   await prisma.coordinator.upsert({
     where: { coordinatorCode: 'CRD-COEP-01' },
@@ -445,6 +462,7 @@ async function main() {
       salesforceProductionUsername: 'sneha.kulkarni@cloudcentric.prod',
       collegeId: coep.id,
       status: RecordStatus.ACTIVE,
+      passwordUpdatedAt: new Date(),
     },
   });
 
@@ -454,11 +472,15 @@ async function main() {
     create: {
       email: 'rajeshwari.iyer@srmist.edu.in',
       fullName: 'Prof. Rajeshwari Iyer',
+      passwordHash: defaultStaffPwHash,
       roleId: roleRecords[RoleCode.COLLEGE_COORDINATOR],
       salesforceUsername: 'rajeshwari.iyer@cloudcentric.prod',
       isActive: true,
     },
   });
+  if (!coordUser2.passwordHash) {
+    await prisma.user.update({ where: { id: coordUser2.id }, data: { passwordHash: defaultStaffPwHash } });
+  }
 
   await prisma.coordinator.upsert({
     where: { coordinatorCode: 'CRD-SRM-01' },
@@ -472,6 +494,7 @@ async function main() {
       salesforceProductionUsername: 'rajeshwari.iyer@cloudcentric.prod',
       collegeId: srm.id,
       status: RecordStatus.ACTIVE,
+      passwordUpdatedAt: new Date(),
     },
   });
 

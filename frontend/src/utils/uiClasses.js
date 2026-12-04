@@ -34,10 +34,10 @@ export function btnClass(variant = 'secondary', { sm = false, icon = false, load
 }
 
 export const INPUT_CLS =
-  'w-full px-3 py-2.5 border border-[#c3d1d8] rounded-[8px] bg-white transition-[border-color,box-shadow] duration-200 min-h-[40px] placeholder:text-[#7a8b93] hover:border-[#9fb3bd] focus:outline-none focus:border-[#3385f0] focus:shadow-[0_0_0_3px_rgba(51,133,240,0.25)] disabled:bg-[#ebf2f5] disabled:text-[#4d595e] aria-[invalid=true]:border-[#e5484d]';
+  'w-full px-3 py-2.5 border border-[#c3d1d8] rounded-[8px] bg-white transition-[border-color,box-shadow] duration-200 min-h-[40px] placeholder:text-[#7a8b93] hover:border-[#9fb3bd] focus:outline-none focus:border-[#3385f0] focus:shadow-[0_0_0_3px_rgba(51,133,240,0.25)] disabled:bg-[#ebf2f5] disabled:text-[#4d595e] aria-[invalid=true]:border-[#e5484d] aria-[invalid=true]:focus:shadow-[0_0_0_3px_rgba(229,72,77,0.2)]';
 
 export const SELECT_CLS =
-  'w-full px-3 py-2.5 border border-[#c3d1d8] rounded-[8px] bg-white transition-[border-color,box-shadow] duration-200 min-h-[40px] hover:border-[#9fb3bd] focus:outline-none focus:border-[#3385f0] focus:shadow-[0_0_0_3px_rgba(51,133,240,0.25)] disabled:bg-[#ebf2f5] disabled:text-[#4d595e]';
+  'w-full px-3 py-2.5 border border-[#c3d1d8] rounded-[8px] bg-white transition-[border-color,box-shadow] duration-200 min-h-[40px] hover:border-[#9fb3bd] focus:outline-none focus:border-[#3385f0] focus:shadow-[0_0_0_3px_rgba(51,133,240,0.25)] disabled:bg-[#ebf2f5] disabled:text-[#4d595e] aria-[invalid=true]:border-[#e5484d] aria-[invalid=true]:focus:shadow-[0_0_0_3px_rgba(229,72,77,0.2)]';
 
 export const TABLE_CLS = 'w-full border-collapse';
 export const TH_CLS =

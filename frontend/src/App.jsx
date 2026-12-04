@@ -1,9 +1,11 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth, homePathForRole } from './contexts/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { ConfirmProvider } from './context/ConfirmContext.jsx';
 import ProtectedRoute from './guards/ProtectedRoute.jsx';
+import { resolveApiBaseUrl } from './services/api.js';
+import { authService } from './services/portal.service.js';
 
 import LoginPage from './pages/auth/LoginPage.jsx';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
@@ -44,6 +46,61 @@ function FallbackRedirect() {
   return <Navigate to={isAuthenticated ? homePathForRole(roleCode) : '/login'} replace />;
 }
 
+function OAuthCallbackForwarder() {
+  React.useEffect(() => {
+    const apiBase = resolveApiBaseUrl();
+    window.location.replace(`${apiBase}/auth/salesforce/callback${window.location.search || ''}`);
+  }, []);
+  return null;
+}
+
+const pendingHandoffs = new Map();
+
+function OAuthCompleteHandler() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { refreshUser } = useAuth();
+
+  React.useEffect(() => {
+    const handoff = searchParams.get('handoff') || '';
+    const nextPath = searchParams.get('next') || '';
+    if (!handoff) {
+      navigate('/login?oauth_error=Missing+OAuth+handoff+token.', { replace: true });
+      return;
+    }
+
+    let promise = pendingHandoffs.get(handoff);
+    if (!promise) {
+      promise = authService.completeOAuthHandoff(handoff);
+      pendingHandoffs.set(handoff, promise);
+    }
+
+    let cancelled = false;
+    promise
+      .then(async () => {
+        const profile = await refreshUser();
+        if (cancelled) return;
+        const safeNext = nextPath.startsWith('/') ? nextPath : homePathForRole(profile?.role?.code);
+        navigate(safeNext, { replace: true });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const msg = encodeURIComponent(err?.message || 'Unable to complete Salesforce sign-in.');
+        navigate(`/login?oauth_error=${msg}`, { replace: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, navigate, refreshUser]);
+
+  return (
+    <div className="min-h-screen grid place-items-center bg-[#f4f8fa] text-[#1b2124] text-[14px] font-semibold">
+      Completing Salesforce sign-in…
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -55,6 +112,8 @@ export default function App() {
             <Route path="/login/trainer" element={<LoginPage initialMode="trainer" />} />
             <Route path="/login/coordinator" element={<LoginPage initialMode="coordinator" />} />
             <Route path="/login/admin" element={<LoginPage initialMode="admin" />} />
+            <Route path="/auth/salesforce/callback" element={<OAuthCallbackForwarder />} />
+            <Route path="/auth/oauth-complete" element={<OAuthCompleteHandler />} />
 
             {/* Super Admin & Admin */}
             <Route

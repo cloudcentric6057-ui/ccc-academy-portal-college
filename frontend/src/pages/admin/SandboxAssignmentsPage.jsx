@@ -170,24 +170,35 @@ export default function SandboxAssignmentsPage() {
               label: 'Student',
               type: 'select',
               required: true,
+              requiredMessage: 'Please select a Student.',
               full: true,
-              options: students.map((s) => ({
-                value: s.id,
-                label: `${s.fullName} (${s.studentId}) · ${s.college?.code}`,
-              })),
+              options: students.length
+                ? students.map((s) => ({
+                    value: s.id,
+                    label: `${s.fullName} (${s.studentId}) · ${s.college?.code}`,
+                  }))
+                : [{ value: '', label: 'No active students available' }],
             },
             {
               name: 'salesforceOrgId',
               label: 'Salesforce Sandbox',
               type: 'select',
               required: true,
+              requiredMessage: 'Please select a Salesforce Sandbox.',
               full: true,
-              options: sandboxes.map((sb) => ({
-                value: sb.id,
-                label: `${sb.name} (${sb.orgId})`,
-              })),
+              options: sandboxes.length
+                ? sandboxes.map((sb) => ({
+                    value: sb.id,
+                    label: `${sb.name} (${sb.orgId})`,
+                  }))
+                : [{ value: '', label: 'No active Sandboxes available' }],
             },
-            { name: 'reason', label: 'Reason / Notes (Optional)', full: true },
+            {
+              name: 'reason',
+              label: 'Reason / Notes (Optional)',
+              placeholder: 'e.g. Initial lab allocation or batch reassignment',
+              full: true,
+            },
           ]}
           onSubmit={async (v) => {
             try {
@@ -195,7 +206,7 @@ export default function SandboxAssignmentsPage() {
               showToast('Student Sandbox assignment updated.');
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setStudentModalOpen(false)}
@@ -212,22 +223,28 @@ export default function SandboxAssignmentsPage() {
               label: 'Batch',
               type: 'select',
               required: true,
+              requiredMessage: 'Please select a Batch.',
               full: true,
-              options: batches.map((b) => ({
-                value: b.id,
-                label: `${b.code} · ${b.name} (${b.college?.code})`,
-              })),
+              options: batches.length
+                ? batches.map((b) => ({
+                    value: b.id,
+                    label: `${b.code} · ${b.name} (${b.college?.code})`,
+                  }))
+                : [{ value: '', label: 'No active batches available' }],
             },
             {
               name: 'salesforceOrgId',
               label: 'Salesforce Sandbox',
               type: 'select',
               required: true,
+              requiredMessage: 'Please select a Salesforce Sandbox.',
               full: true,
-              options: sandboxes.map((sb) => ({
-                value: sb.id,
-                label: `${sb.name} (${sb.orgId})`,
-              })),
+              options: sandboxes.length
+                ? sandboxes.map((sb) => ({
+                    value: sb.id,
+                    label: `${sb.name} (${sb.orgId})`,
+                  }))
+                : [{ value: '', label: 'No active Sandboxes available' }],
             },
           ]}
           onSubmit={async (v) => {
@@ -236,7 +253,7 @@ export default function SandboxAssignmentsPage() {
               showToast(`Assigned ${res.assignedCount} student(s).`);
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setBatchModalOpen(false)}

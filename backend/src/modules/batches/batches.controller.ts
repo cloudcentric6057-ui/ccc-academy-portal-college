@@ -11,40 +11,63 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
 import { RecordStatus, RoleCode } from '@prisma/client';
 import { BatchesService } from './batches.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import {
+  EmptyToNull,
+  EmptyToUndefined,
+  IsDateOnOrAfter,
+  IsValidCode,
+  Trim,
+} from '../../common/validation/field-validators';
 
 class CreateBatchDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Batch Name is required.' })
+  @MinLength(2, { message: 'Batch Name must be at least 2 characters.' })
+  @MaxLength(120)
   name!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Batch Code is required.' })
+  @IsValidCode({ message: 'Batch Code must be 2–32 alphanumeric characters (e.g. COEP-B1).' })
   code!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a College.' })
   collegeId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   courseId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   trainerId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   sandboxOrgId?: string;
 
-  @IsDateString()
+  @Trim()
+  @IsNotEmpty({ message: 'Start Date is required.' })
+  @IsDateString({}, { message: 'Please enter a valid Start Date.' })
   startDate!: string;
 
   @IsOptional()
-  @IsDateString()
+  @EmptyToUndefined()
+  @IsDateString({}, { message: 'Please enter a valid End Date.' })
+  @IsDateOnOrAfter('startDate', { message: 'End Date cannot be earlier than Start Date.' })
   endDate?: string;
 
   @IsOptional()
@@ -52,37 +75,52 @@ class CreateBatchDto {
   status?: RecordStatus;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
+  @MaxLength(500)
   description?: string;
 }
 
 class UpdateBatchDto {
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Batch Name cannot be empty.' })
+  @MinLength(2, { message: 'Batch Name must be at least 2 characters.' })
+  @MaxLength(120)
   name?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Batch Code cannot be empty.' })
+  @IsValidCode({ message: 'Batch Code must be 2–32 alphanumeric characters (e.g. COEP-B1).' })
   code?: string;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
   courseId?: string | null;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
   trainerId?: string | null;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
   sandboxOrgId?: string | null;
 
   @IsOptional()
-  @IsDateString()
+  @Trim()
+  @IsDateString({}, { message: 'Please enter a valid Start Date.' })
   startDate?: string;
 
   @IsOptional()
-  @IsDateString()
+  @EmptyToNull()
+  @IsDateString({}, { message: 'Please enter a valid End Date.' })
+  @IsDateOnOrAfter('startDate', { message: 'End Date cannot be earlier than Start Date.' })
   endDate?: string | null;
 
   @IsOptional()
@@ -90,7 +128,9 @@ class UpdateBatchDto {
   status?: RecordStatus;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
+  @MaxLength(500)
   description?: string | null;
 }
 

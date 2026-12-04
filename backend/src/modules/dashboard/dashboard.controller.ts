@@ -1,8 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RoleCode } from '@prisma/client';
 import { DashboardService } from './dashboard.service';
 import { Roles, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import { StudentSandboxParamGuard } from '../../common/guards/auth.guards';
 
 @ApiTags('Dashboards')
 @Controller('dashboard')
@@ -17,6 +18,7 @@ export class DashboardController {
 
   @Get('student')
   @Roles(RoleCode.STUDENT)
+  @UseGuards(StudentSandboxParamGuard)
   getStudentDashboard(@CurrentUser() user: AuthenticatedContextUser) {
     return this.dashboard.getStudentDashboard(user);
   }

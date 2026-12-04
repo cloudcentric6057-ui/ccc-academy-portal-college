@@ -17,6 +17,7 @@ import * as crypto from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { throwDuplicateFieldError, throwFieldError } from '../../common/validation/field-validators';
 import { NotificationsService } from '../notifications/notifications.service';
 
 export interface CreateStudentInput {
@@ -60,20 +61,28 @@ export class StudentsService {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 12));
     const where: Prisma.StudentWhereInput = { deletedAt: null };
 
+    const andClauses: Prisma.StudentWhereInput[] = [];
     if (query.collegeId) where.collegeId = query.collegeId;
     if (query.batchId) where.batchId = query.batchId;
-    if (query.trainerId) where.trainerId = query.trainerId;
+    if (query.trainerId) {
+      andClauses.push({
+        OR: [{ trainerId: query.trainerId }, { batch: { trainerId: query.trainerId } }],
+      });
+    }
     if (query.sandboxOrgId) where.assignedSandboxId = query.sandboxOrgId;
     if (query.status) where.status = query.status;
     if (query.verificationStatus) where.verificationStatus = query.verificationStatus;
     if (query.search) {
-      where.OR = [
-        { studentId: { contains: query.search, mode: 'insensitive' } },
-        { fullName: { contains: query.search, mode: 'insensitive' } },
-        { email: { contains: query.search, mode: 'insensitive' } },
-        { salesforceUsername: { contains: query.search, mode: 'insensitive' } },
-      ];
+      andClauses.push({
+        OR: [
+          { studentId: { contains: query.search, mode: 'insensitive' } },
+          { fullName: { contains: query.search, mode: 'insensitive' } },
+          { email: { contains: query.search, mode: 'insensitive' } },
+          { salesforceUsername: { contains: query.search, mode: 'insensitive' } },
+        ],
+      });
     }
+    if (andClauses.length) where.AND = andClauses;
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.student.findMany({
@@ -147,33 +156,38 @@ export class StudentsService {
       }),
       this.prisma.user.findUnique({ where: { email } }),
     ]);
-    if (dupStudent || dupUser) {
-      throw new ConflictException('A student or user with this Student ID, Email, or Salesforce Username already exists.');
+    if (dupStudent) {
+      if (dupStudent.studentId === studentId) throwDuplicateFieldError('studentId', 'This Student ID already exists.');
+      if (dupStudent.email === email) throwDuplicateFieldError('email', 'This email address is already registered.');
+      throwDuplicateFieldError('salesforceUsername', 'This Salesforce Username is already registered.');
+    }
+    if (dupUser) {
+      throwDuplicateFieldError('email', 'This email address is already registered.');
     }
 
     const college = await this.prisma.college.findFirst({ where: { id: dto.collegeId, deletedAt: null } });
-    if (!college) throw new NotFoundException('Selected college does not exist.');
+    if (!college) throwFieldError('collegeId', 'Selected college does not exist or has been deleted.');
     if (college.status !== RecordStatus.ACTIVE) {
-      throw new BadRequestException('Cannot enroll a student into an inactive college.');
+      throwFieldError('collegeId', 'Cannot enroll a student into an inactive college.');
     }
 
     const batch = await this.prisma.batch.findFirst({ where: { id: dto.batchId, deletedAt: null } });
     if (!batch || batch.collegeId !== dto.collegeId) {
-      throw new BadRequestException('Selected batch does not belong to the chosen college.');
+      throwFieldError('batchId', 'Selected batch does not belong to the chosen college.');
     }
 
     if (dto.courseId) {
       const course = await this.prisma.course.findFirst({
         where: { id: dto.courseId, collegeId: dto.collegeId, deletedAt: null },
       });
-      if (!course) throw new BadRequestException('Selected course does not belong to the chosen college.');
+      if (!course) throwFieldError('courseId', 'Selected course does not belong to the chosen college.');
     }
 
     if (dto.trainerId) {
       const trainer = await this.prisma.trainer.findFirst({
         where: { id: dto.trainerId, deletedAt: null, status: RecordStatus.ACTIVE },
       });
-      if (!trainer) throw new BadRequestException('Selected trainer is inactive or not found.');
+      if (!trainer) throwFieldError('trainerId', 'Selected trainer is inactive or not found.');
     }
 
     const sandboxId = dto.assignedSandboxId || batch.sandboxOrgId || undefined;
@@ -185,13 +199,16 @@ export class StudentsService {
         include: { _count: { select: { assignments: { where: { isActive: true } } } } },
       });
       if (!sandbox || sandbox.status !== RecordStatus.ACTIVE) {
-        throw new BadRequestException('Assigned Salesforce Sandbox is inactive or not found.');
+        throwFieldError('assignedSandboxId', 'Assigned Salesforce Sandbox is inactive or not found.');
       }
       if (sandbox.collegeId && sandbox.collegeId !== dto.collegeId) {
-        throw new BadRequestException('Selected Sandbox belongs to a different college.');
+        throwFieldError('assignedSandboxId', 'Selected Sandbox belongs to a different college.');
       }
       if (sandbox.capacity && sandbox._count.assignments >= sandbox.capacity) {
-        throw new BadRequestException(`Sandbox "${sandbox.name}" has reached its maximum capacity (${sandbox.capacity}).`);
+        throwFieldError(
+          'assignedSandboxId',
+          `Sandbox "${sandbox.name}" has reached its maximum capacity (${sandbox.capacity}).`,
+        );
       }
       resolvedSandboxOrgId = sandbox.orgId;
       resolvedSandboxName = sandbox.name;
@@ -298,11 +315,28 @@ export class StudentsService {
     const targetCollegeId = dto.collegeId ?? existing.collegeId;
     const targetBatchId = dto.batchId ?? existing.batchId;
 
+    if (dto.collegeId) {
+      const college = await this.prisma.college.findFirst({ where: { id: dto.collegeId, deletedAt: null } });
+      if (!college) throwFieldError('collegeId', 'Selected college does not exist or has been deleted.');
+    }
+
     if (dto.batchId || dto.collegeId) {
       const batch = await this.prisma.batch.findFirst({ where: { id: targetBatchId, deletedAt: null } });
       if (!batch || batch.collegeId !== targetCollegeId) {
-        throw new BadRequestException('Selected batch does not belong to the chosen college.');
+        throwFieldError('batchId', 'Selected batch does not belong to the chosen college.');
       }
+    }
+
+    if (dto.courseId) {
+      const course = await this.prisma.course.findFirst({
+        where: { id: dto.courseId, collegeId: targetCollegeId, deletedAt: null },
+      });
+      if (!course) throwFieldError('courseId', 'Selected course does not belong to the chosen college.');
+    }
+
+    if (dto.trainerId) {
+      const trainer = await this.prisma.trainer.findFirst({ where: { id: dto.trainerId, deletedAt: null } });
+      if (!trainer) throwFieldError('trainerId', 'Selected trainer does not exist or has been deleted.');
     }
 
     const nextEmail = dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined;
@@ -316,7 +350,14 @@ export class StudentsService {
         where: { id: { not: id }, deletedAt: null, OR: dupOr },
       });
       if (dupStudent) {
-        throw new ConflictException('Another student already uses this Email or Salesforce Username.');
+        if (nextEmail && dupStudent.email === nextEmail) {
+          throwDuplicateFieldError('email', 'This email address is already registered.');
+        }
+        throwDuplicateFieldError('salesforceUsername', 'This Salesforce Username is already registered.');
+      }
+      if (nextEmail) {
+        const dupUser = await this.prisma.user.findFirst({ where: { id: { not: existing.userId }, email: nextEmail } });
+        if (dupUser) throwDuplicateFieldError('email', 'This email address is already registered.');
       }
     }
 
@@ -330,13 +371,16 @@ export class StudentsService {
         include: { _count: { select: { assignments: { where: { isActive: true } } } } },
       });
       if (!sbx || sbx.status !== RecordStatus.ACTIVE) {
-        throw new BadRequestException('Selected Salesforce Sandbox is inactive or not found.');
+        throwFieldError('assignedSandboxId', 'Selected Salesforce Sandbox is inactive or not found.');
       }
       if (sbx.collegeId && sbx.collegeId !== targetCollegeId) {
-        throw new BadRequestException('Selected Sandbox belongs to a different college.');
+        throwFieldError('assignedSandboxId', 'Selected Sandbox belongs to a different college.');
       }
       if (sbx.capacity && sbx._count.assignments >= sbx.capacity) {
-        throw new BadRequestException(`Sandbox "${sbx.name}" has reached its maximum capacity (${sbx.capacity}).`);
+        throwFieldError(
+          'assignedSandboxId',
+          `Sandbox "${sbx.name}" has reached its maximum capacity (${sbx.capacity}).`,
+        );
       }
       newSandbox = { id: sbx.id, name: sbx.name, orgId: sbx.orgId };
     }
@@ -446,6 +490,10 @@ export class StudentsService {
       this.prisma.studentSession.updateMany({
         where: { studentId: id, revokedAt: null },
         data: { revokedAt: new Date(), revokeReason: 'Student deleted' },
+      }),
+      this.prisma.studentSandboxAssignment.updateMany({
+        where: { studentId: id, isActive: true },
+        data: { isActive: false, revokedAt: new Date(), revokeReason: 'Student deleted' },
       }),
     ]);
 

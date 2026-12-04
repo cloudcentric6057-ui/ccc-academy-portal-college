@@ -43,7 +43,7 @@ export class AdminSalesforceService {
       this.prisma.metadataSyncHistory.findMany({
         where: { salesforceOrgId: { in: orgIds } },
         orderBy: { startedAt: 'desc' },
-        take: Math.max(50, orgIds.length * 4),
+        distinct: ['salesforceOrgId'],
       }),
       this.prisma.salesforceOAuthConnection.groupBy({
         by: ['salesforceOrgId'],

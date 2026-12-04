@@ -1,7 +1,16 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { Prisma, RecordStatus, RoleCode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import {
+  assertNoChildRecords,
+  ensureParentRecordExists,
+  runLockedParentDelete,
+} from '../../common/utils/parent-child-guard';
+import {
+  throwDuplicateFieldError,
+  validateAndHashPortalPassword,
+} from '../../common/validation/field-validators';
 
 @Injectable()
 export class TrainersService {
@@ -33,11 +42,17 @@ export class TrainersService {
         take: limit,
         include: {
           college: { select: { id: true, name: true, code: true } },
+          user: { select: { id: true, isActive: true, lastLoginAt: true } },
           batches: {
             where: { deletedAt: null },
             select: { id: true, name: true, code: true, _count: { select: { students: true } } },
           },
-          _count: { select: { students: { where: { deletedAt: null } } } },
+          _count: {
+            select: {
+              batches: { where: { deletedAt: null } },
+              students: { where: { deletedAt: null } },
+            },
+          },
         },
       }),
       this.prisma.trainer.count({ where }),
@@ -51,6 +66,7 @@ export class TrainersService {
       where: { id, deletedAt: null },
       include: {
         college: { select: { id: true, name: true, code: true } },
+        user: { select: { id: true, isActive: true, lastLoginAt: true } },
         batches: {
           where: { deletedAt: null },
           include: {
@@ -79,6 +95,8 @@ export class TrainersService {
       email: string;
       mobileNumber: string;
       salesforceProductionUsername: string;
+      password: string;
+      confirmPassword?: string;
       salesforceUserId?: string;
       collegeId?: string;
       batchIds?: string[];
@@ -97,19 +115,39 @@ export class TrainersService {
         deletedAt: null,
       },
     });
-    if (dup) throw new ConflictException('Trainer ID, email, or Salesforce username already exists.');
+    if (dup) {
+      if (dup.trainerId === trainerCode) throwDuplicateFieldError('trainerId', 'This Trainer ID already exists.');
+      if (dup.email === email) throwDuplicateFieldError('email', 'This email address is already registered.');
+      throwDuplicateFieldError('salesforceProductionUsername', 'This Salesforce Production Username is already registered.');
+    }
 
     const role = await this.prisma.role.findUnique({ where: { code: RoleCode.TRAINER } });
     if (!role) throw new NotFoundException('TRAINER role is not seeded.');
 
     const existingUser = await this.prisma.user.findUnique({ where: { email } });
-    if (existingUser) throw new ConflictException('A portal user with this email already exists.');
+    if (existingUser) throwDuplicateFieldError('email', 'This email address is already registered.');
+
+    if (dto.collegeId) {
+      await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
+    }
+    if (dto.batchIds?.length) {
+      const validBatches = await this.prisma.batch.count({
+        where: { id: { in: dto.batchIds }, deletedAt: null },
+      });
+      if (validBatches !== dto.batchIds.length) {
+        throw new BadRequestException('One or more selected batches do not exist or have been deleted.');
+      }
+    }
+
+    const passwordHash = await validateAndHashPortalPassword(dto.password, dto.confirmPassword);
+    const now = new Date();
 
     const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email,
           fullName: dto.fullName.trim(),
+          passwordHash,
           roleId: role.id,
           salesforceUsername: sfUsername,
           salesforceUserId: dto.salesforceUserId?.trim() || null,
@@ -128,6 +166,7 @@ export class TrainersService {
           salesforceUserId: dto.salesforceUserId?.trim() || null,
           collegeId: dto.collegeId || null,
           status: dto.status || RecordStatus.ACTIVE,
+          passwordUpdatedAt: now,
         },
       });
 
@@ -159,6 +198,8 @@ export class TrainersService {
       email: string;
       mobileNumber: string;
       salesforceProductionUsername: string;
+      password: string;
+      confirmPassword: string;
       salesforceUserId: string;
       collegeId: string | null;
       batchIds: string[];
@@ -169,6 +210,43 @@ export class TrainersService {
   ) {
     const existing = await this.prisma.trainer.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('Trainer not found.');
+
+    const nextEmail = dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined;
+    const nextSfUser =
+      dto.salesforceProductionUsername !== undefined ? dto.salesforceProductionUsername.trim().toLowerCase() : undefined;
+    if (nextEmail || nextSfUser) {
+      const orClauses: Prisma.TrainerWhereInput[] = [];
+      if (nextEmail) orClauses.push({ email: nextEmail });
+      if (nextSfUser) orClauses.push({ salesforceProductionUsername: nextSfUser });
+      const dup = await this.prisma.trainer.findFirst({
+        where: { id: { not: id }, deletedAt: null, OR: orClauses },
+      });
+      if (dup) {
+        if (nextEmail && dup.email === nextEmail) throwDuplicateFieldError('email', 'This email address is already registered.');
+        throwDuplicateFieldError('salesforceProductionUsername', 'This Salesforce Production Username is already registered.');
+      }
+      if (nextEmail) {
+        const dupUser = await this.prisma.user.findFirst({ where: { id: { not: existing.userId }, email: nextEmail } });
+        if (dupUser) throwDuplicateFieldError('email', 'This email address is already registered.');
+      }
+    }
+
+    if (dto.collegeId) {
+      await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
+    }
+    if (dto.batchIds?.length) {
+      const validBatches = await this.prisma.batch.count({
+        where: { id: { in: dto.batchIds }, deletedAt: null },
+      });
+      if (validBatches !== dto.batchIds.length) {
+        throw new BadRequestException('One or more selected batches do not exist or have been deleted.');
+      }
+    }
+
+    const nextPasswordHash = dto.password
+      ? await validateAndHashPortalPassword(dto.password, dto.confirmPassword)
+      : undefined;
+    const passwordChangedAt = nextPasswordHash ? new Date() : undefined;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const t = await tx.trainer.update({
@@ -183,6 +261,7 @@ export class TrainersService {
           ...(dto.salesforceUserId !== undefined ? { salesforceUserId: dto.salesforceUserId?.trim() || null } : {}),
           ...(dto.collegeId !== undefined ? { collegeId: dto.collegeId || null } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(passwordChangedAt ? { passwordUpdatedAt: passwordChangedAt } : {}),
         },
       });
 
@@ -195,6 +274,7 @@ export class TrainersService {
             ? { salesforceUsername: dto.salesforceProductionUsername.trim().toLowerCase() }
             : {}),
           ...(dto.salesforceUserId !== undefined ? { salesforceUserId: dto.salesforceUserId?.trim() || null } : {}),
+          ...(nextPasswordHash ? { passwordHash: nextPasswordHash } : {}),
           ...(dto.status !== undefined ? { isActive: dto.status === RecordStatus.ACTIVE } : {}),
         },
       });
@@ -209,10 +289,13 @@ export class TrainersService {
         }
       }
 
-      if (dto.status === RecordStatus.INACTIVE) {
+      if (dto.status === RecordStatus.INACTIVE || nextPasswordHash) {
         await tx.studentSession.updateMany({
           where: { userId: existing.userId, revokedAt: null },
-          data: { revokedAt: new Date(), revokeReason: 'Trainer deactivated' },
+          data: {
+            revokedAt: new Date(),
+            revokeReason: dto.status === RecordStatus.INACTIVE ? 'Trainer deactivated' : 'Trainer password reset',
+          },
         });
       }
 
@@ -223,31 +306,93 @@ export class TrainersService {
       userId: actorUserId,
       action: 'TRAINER_UPDATED',
       collegeId: updated.collegeId,
-      metadata: { trainerId: updated.trainerId, status: updated.status },
+      metadata: {
+        trainerId: updated.trainerId,
+        status: updated.status,
+        passwordUpdated: Boolean(nextPasswordHash),
+      },
       ...meta,
     });
 
     return this.findOne(id);
   }
 
-  async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {
+  async resetPassword(
+    id: string,
+    password: string,
+    confirmPassword: string | undefined,
+    actorUserId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
     const existing = await this.prisma.trainer.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('Trainer not found.');
 
+    const passwordHash = await validateAndHashPortalPassword(password, confirmPassword);
+    const now = new Date();
+
     await this.prisma.$transaction([
-      this.prisma.trainer.update({
-        where: { id },
-        data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
-      }),
       this.prisma.user.update({
         where: { id: existing.userId },
-        data: { deletedAt: new Date(), isActive: false },
+        data: { passwordHash },
+      }),
+      this.prisma.trainer.update({
+        where: { id },
+        data: { passwordUpdatedAt: now },
       }),
       this.prisma.studentSession.updateMany({
         where: { userId: existing.userId, revokedAt: null },
-        data: { revokedAt: new Date(), revokeReason: 'Trainer deleted' },
+        data: { revokedAt: now, revokeReason: 'Password reset by administrator' },
       }),
     ]);
+
+    await this.auditLogs.logAction({
+      userId: actorUserId,
+      action: 'TRAINER_PASSWORD_RESET',
+      collegeId: existing.collegeId,
+      metadata: { trainerId: existing.trainerId },
+      ...meta,
+    });
+
+    return { ok: true, id: existing.id, passwordUpdatedAt: now };
+  }
+
+  async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {
+    const existing = await runLockedParentDelete(this.prisma, 'trainers', id, async (tx) => {
+      const trainer = await tx.trainer.findFirst({ where: { id, deletedAt: null } });
+      if (!trainer) throw new NotFoundException('Trainer not found.');
+
+      const [batches, students] = await Promise.all([
+        tx.batch.findMany({
+          where: { trainerId: id, deletedAt: null },
+          select: { id: true, name: true, code: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.student.findMany({
+          where: { trainerId: id, deletedAt: null },
+          select: { id: true, fullName: true, studentId: true },
+          orderBy: { fullName: 'asc' },
+        }),
+      ]);
+
+      assertNoChildRecords('Trainer', [
+        { entityType: 'Batch', rows: batches, formatName: (b) => `${b.name} (${b.code})` },
+        { entityType: 'Student', rows: students, formatName: (s) => `${s.fullName} (${s.studentId})` },
+      ]);
+
+      await tx.trainer.update({
+        where: { id },
+        data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
+      });
+      await tx.user.update({
+        where: { id: trainer.userId },
+        data: { deletedAt: new Date(), isActive: false },
+      });
+      await tx.studentSession.updateMany({
+        where: { userId: trainer.userId, revokedAt: null },
+        data: { revokedAt: new Date(), revokeReason: 'Trainer deleted' },
+      });
+      return trainer;
+    });
 
     await this.auditLogs.logAction({
       userId: actorUserId,

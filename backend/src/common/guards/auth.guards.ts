@@ -169,3 +169,34 @@ export class PermissionsGuard implements CanActivate {
     return true;
   }
 }
+
+/**
+ * Rejects any Student request attempting to override their DB-resolved Sandbox via query or body parameters.
+ */
+@Injectable()
+export class StudentSandboxParamGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest();
+    const user = req.user as AuthenticatedContextUser | undefined;
+    if (!user || user.roleCode !== RoleCode.STUDENT) return true;
+
+    const norm = (v: unknown) => String(v || '').trim().slice(0, 15).toLowerCase();
+    const checkMismatch = (val: unknown, expected: string | null | undefined, label: string, sfId = false) => {
+      if (typeof val !== 'string' || !val.trim()) return;
+      const matches = sfId ? norm(val) === norm(expected) : val.trim() === String(expected || '').trim();
+      if (!matches) {
+        throw new ForbiddenException(
+          `Cross-Sandbox access denied: overriding ${label} via request parameters is forbidden.`,
+        );
+      }
+    };
+
+    for (const bag of [req.query || {}, req.body || {}]) {
+      checkMismatch(bag.sandboxId, user.assignedSandboxId, 'sandboxId');
+      checkMismatch(bag.salesforceOrgId, user.assignedSandboxId, 'salesforceOrgId');
+      checkMismatch(bag.orgId, user.verifiedOrgId, 'orgId', true);
+      checkMismatch(bag.studentId, user.studentId, 'studentId');
+    }
+    return true;
+  }
+}

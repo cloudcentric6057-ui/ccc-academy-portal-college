@@ -161,7 +161,7 @@ model College {
 model Course {
   id          String       @id @default(cuid())
   collegeId   String
-  college     College      @relation(fields: [collegeId], references: [id])
+  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   name        String
   code        String
   description String?
@@ -189,8 +189,10 @@ model Trainer {
   salesforceProductionUsername String       @unique
   salesforceUserId             String?      @unique
   collegeId                    String?
-  college                      College?     @relation(fields: [collegeId], references: [id])
+  college                      College?     @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   status                       RecordStatus @default(ACTIVE)
+  passwordUpdatedAt            DateTime?
+  lastLoginAt                  DateTime?
   createdAt                    DateTime     @default(now())
   updatedAt                    DateTime     @updatedAt
   deletedAt                    DateTime?
@@ -214,9 +216,11 @@ model Coordinator {
   salesforceProductionUsername String       @unique
   salesforceUserId             String?      @unique
   collegeId                    String
-  college                      College      @relation(fields: [collegeId], references: [id])
+  college                      College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   accessScope                  Json?
   status                       RecordStatus @default(ACTIVE)
+  passwordUpdatedAt            DateTime?
+  lastLoginAt                  DateTime?
   createdAt                    DateTime     @default(now())
   updatedAt                    DateTime     @updatedAt
   deletedAt                    DateTime?
@@ -231,13 +235,13 @@ model Batch {
   name             String
   code             String                     @unique
   collegeId        String
-  college          College                    @relation(fields: [collegeId], references: [id])
+  college          College                    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   courseId         String?
-  course           Course?                    @relation(fields: [courseId], references: [id])
+  course           Course?                    @relation(fields: [courseId], references: [id], onDelete: Restrict)
   trainerId        String?
-  trainer          Trainer?                   @relation(fields: [trainerId], references: [id])
+  trainer          Trainer?                   @relation(fields: [trainerId], references: [id], onDelete: Restrict)
   sandboxOrgId     String?
-  sandboxOrg       SalesforceOrg?             @relation("BatchSandbox", fields: [sandboxOrgId], references: [id])
+  sandboxOrg       SalesforceOrg?             @relation("BatchSandbox", fields: [sandboxOrgId], references: [id], onDelete: Restrict)
   startDate        DateTime
   endDate          DateTime?
   status           RecordStatus               @default(ACTIVE)
@@ -267,7 +271,7 @@ model SalesforceOrg {
   capacity           Int?
   description        String?
   collegeId          String?
-  college            College?                    @relation(fields: [collegeId], references: [id])
+  college            College?                    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   createdAt          DateTime                    @default(now())
   updatedAt          DateTime                    @updatedAt
   deletedAt          DateTime?
@@ -332,7 +336,7 @@ model ApiConfiguration {
 model PostmanCollection {
   id              String                     @id @default(cuid())
   salesforceOrgId String
-  salesforceOrg   SalesforceOrg              @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
+  salesforceOrg   SalesforceOrg              @relation(fields: [salesforceOrgId], references: [id], onDelete: Restrict)
   name            String
   postmanId       String?
   schemaUrl       String?
@@ -377,19 +381,19 @@ model Student {
   email              String                     @unique
   mobileNumber       String
   collegeId          String
-  college            College                    @relation(fields: [collegeId], references: [id])
+  college            College                    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   courseId           String?
-  course             Course?                    @relation(fields: [courseId], references: [id])
+  course             Course?                    @relation(fields: [courseId], references: [id], onDelete: Restrict)
   batchId            String
-  batch              Batch                      @relation(fields: [batchId], references: [id])
+  batch              Batch                      @relation(fields: [batchId], references: [id], onDelete: Restrict)
   trainerId                  String?
-  trainer                    Trainer?                   @relation(fields: [trainerId], references: [id])
+  trainer                    Trainer?                   @relation(fields: [trainerId], references: [id], onDelete: Restrict)
   salesforceUsername         String                     @unique
   salesforceEmail            String?
   salesforceUserId           String?
   salesforceOrganizationId   String?
   assignedSandboxId          String?
-  assignedSandbox            SalesforceOrg?             @relation("StudentAssignedSandbox", fields: [assignedSandboxId], references: [id])
+  assignedSandbox            SalesforceOrg?             @relation("StudentAssignedSandbox", fields: [assignedSandboxId], references: [id], onDelete: Restrict)
   salesforceSandboxName      String?
   verificationStatus         VerificationStatus         @default(PENDING)
   status                     RecordStatus               @default(ACTIVE)
@@ -423,11 +427,11 @@ model StudentSandboxAssignment {
   studentId       String
   student         Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   salesforceOrgId String
-  salesforceOrg   SalesforceOrg @relation(fields: [salesforceOrgId], references: [id])
+  salesforceOrg   SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Restrict)
   collegeId       String
-  college         College       @relation(fields: [collegeId], references: [id])
+  college         College       @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   batchId         String?
-  batch           Batch?        @relation(fields: [batchId], references: [id])
+  batch           Batch?        @relation(fields: [batchId], references: [id], onDelete: Restrict)
   assignedById    String?
   assignedBy      User?         @relation("AssignedBy", fields: [assignedById], references: [id])
   isActive        Boolean       @default(true)

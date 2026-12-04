@@ -76,14 +76,31 @@ export default function StudentDetailPage() {
             <dd>{student.mobileNumber}</dd>
             <dt>College</dt>
             <dd>
-              {student.college?.name} ({student.college?.code})
+              {student.college ? (
+                <Link to={`/admin/colleges/${student.college.id}`} className="text-[#0176d3] hover:underline">
+                  {student.college.name} ({student.college.code})
+                </Link>
+              ) : (
+                '—'
+              )}
             </dd>
             <dt>Course / Batch</dt>
             <dd>
-              {student.course?.name || '—'} · {student.batch?.code}
+              {student.course?.name || '—'} ·{' '}
+              <Link to="/admin/batches" className="text-[#0176d3] hover:underline">
+                {student.batch?.name || student.batch?.code || '—'}
+              </Link>
             </dd>
             <dt>Trainer</dt>
-            <dd>{student.trainer?.fullName || 'Unassigned'}</dd>
+            <dd>
+              {student.trainer ? (
+                <Link to="/admin/trainers" className="text-[#0176d3] hover:underline">
+                  {student.trainer.fullName}
+                </Link>
+              ) : (
+                'Unassigned'
+              )}
+            </dd>
             <dt>SF Username</dt>
             <dd>
               <code className="font-mono">{student.salesforceUsername}</code>

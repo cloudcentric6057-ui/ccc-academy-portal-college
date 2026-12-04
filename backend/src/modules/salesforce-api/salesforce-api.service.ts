@@ -124,6 +124,10 @@ export class SalesforceApiService {
       throw new ForbiddenException('Sandbox isolation violation: non-Sandbox org rejected.');
     }
 
+    if (conn.salesforceOrg.status && conn.salesforceOrg.status !== 'ACTIVE') {
+      throw new ForbiddenException('Assigned Salesforce Sandbox is currently inactive.');
+    }
+
     if (normalizeSfId(conn.salesforceOrg.orgId) !== normalizeSfId(user.verifiedOrgId)) {
       this.logger.warn(
         JSON.stringify({

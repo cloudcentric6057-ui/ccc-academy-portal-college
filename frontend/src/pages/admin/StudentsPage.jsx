@@ -18,13 +18,14 @@ import {
 import { downloadBlobUrl } from '../../services/api.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useConfirm } from '../../context/ConfirmContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, INPUT_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function StudentsPage() {
   const { roleCode } = useAuth();
   const showToast = useToast();
-  const confirm = useConfirm();
+  const guardedDelete = useGuardedDelete();
   const navigate = useNavigate();
 
   const canWrite = ['SUPER_ADMIN', 'ADMIN', 'COLLEGE_COORDINATOR'].includes(roleCode);
@@ -92,22 +93,15 @@ export default function StudentsPage() {
     }
   };
 
-  const handleDelete = async (s) => {
-    const ok = await confirm({
+  const handleDelete = (s) =>
+    guardedDelete({
       title: 'Delete student?',
       message: `Delete ${s.fullName} (${s.studentId})? Active sessions will be revoked immediately.`,
       confirmLabel: 'Delete Student',
-      danger: true,
+      successMessage: 'Student deleted.',
+      onConfirmDelete: () => studentsService.remove(s.id),
+      onSuccess: load,
     });
-    if (!ok) return;
-    try {
-      await studentsService.remove(s.id);
-      showToast('Student deleted.');
-      load();
-    } catch (e) {
-      showToast(e.message, 'error');
-    }
-  };
 
   const exportUrl = downloadBlobUrl(
     `/students/export?${new URLSearchParams(
@@ -354,14 +348,20 @@ export default function StudentsPage() {
               label: 'College',
               type: 'select',
               required: true,
-              options: colleges.map((c) => ({ value: c.id, label: `${c.name} (${c.code})` })),
+              requiredMessage: 'Please select a College.',
+              options: colleges.length
+                ? colleges.map((c) => ({ value: c.id, label: `${c.name} (${c.code})` }))
+                : [{ value: '', label: 'No active colleges available' }],
             },
             {
               name: 'batchId',
               label: 'Batch',
               type: 'select',
               required: true,
-              options: batches.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` })),
+              requiredMessage: 'Please select a Batch.',
+              options: batches.length
+                ? batches.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` }))
+                : [{ value: '', label: 'No active batches available' }],
             },
             {
               name: 'assignedSandboxId',
@@ -376,6 +376,9 @@ export default function StudentsPage() {
               type: 'file',
               accept: '.csv,.xlsx,.xls',
               required: true,
+              requiredMessage: 'Please select a CSV or Excel file to import.',
+              hint: 'Accepted formats: .csv, .xlsx, .xls',
+              validate: validators.fileExtensions(['.csv', '.xlsx', '.xls']),
               full: true,
             },
           ]}
@@ -390,7 +393,7 @@ export default function StudentsPage() {
               showToast(`Imported ${res.importedCount} student(s). ${res.errorCount ? `${res.errorCount} failed.` : ''}`);
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setImportOpen(false)}

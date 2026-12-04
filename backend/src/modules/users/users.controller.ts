@@ -1,22 +1,29 @@
 import { Controller, Get, Post, Patch, Param, Body } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsEnum, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsString } from 'class-validator';
 import { RoleCode } from '@prisma/client';
 import { UsersService } from './users.service';
 import { Roles } from '../../common/decorators/auth.decorators';
+import { IsStrongPassword, IsValidPersonName, Trim } from '../../common/validation/field-validators';
 
 class CreateAdminDto {
-  @IsEmail()
+  @Trim()
+  @IsNotEmpty({ message: 'Email Address is required.' })
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   email!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Full Name is required.' })
+  @IsValidPersonName({ message: 'Please enter a valid Full Name (e.g. Rahul Sharma).' })
   fullName!: string;
 
   @IsString()
-  @MinLength(8)
+  @IsNotEmpty({ message: 'Password is required.' })
+  @IsStrongPassword()
   password!: string;
 
-  @IsEnum([RoleCode.SUPER_ADMIN, RoleCode.ADMIN])
+  @IsEnum([RoleCode.SUPER_ADMIN, RoleCode.ADMIN], { message: 'Please select a valid Administrator role.' })
   roleCode!: RoleCode;
 }
 

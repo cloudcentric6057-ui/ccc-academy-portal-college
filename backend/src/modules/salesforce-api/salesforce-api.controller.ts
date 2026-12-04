@@ -1,13 +1,15 @@
-import { Controller, Get, Post, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RoleCode } from '@prisma/client';
 import { SalesforceApiService } from './salesforce-api.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import { StudentSandboxParamGuard } from '../../common/guards/auth.guards';
 
 @ApiTags('Salesforce Sandbox Sync & Overview')
 @Controller('salesforce')
 @Roles(RoleCode.STUDENT)
 @RequirePermissions('salesforce:explore')
+@UseGuards(StudentSandboxParamGuard)
 export class SalesforceOverviewController {
   constructor(private readonly sfApi: SalesforceApiService) {}
 
@@ -26,6 +28,7 @@ export class SalesforceOverviewController {
 @Controller('salesforce/objects')
 @Roles(RoleCode.STUDENT)
 @RequirePermissions('salesforce:explore')
+@UseGuards(StudentSandboxParamGuard)
 export class SalesforceObjectsController {
   constructor(private readonly sfApi: SalesforceApiService) {}
 
@@ -63,6 +66,7 @@ export class SalesforceObjectsController {
 @Controller('salesforce/records')
 @Roles(RoleCode.STUDENT)
 @RequirePermissions('salesforce:explore')
+@UseGuards(StudentSandboxParamGuard)
 export class SalesforceRecordsController {
   constructor(private readonly sfApi: SalesforceApiService) {}
 
@@ -103,6 +107,7 @@ export class SalesforceRecordsController {
 @Controller('salesforce/metadata')
 @Roles(RoleCode.STUDENT)
 @RequirePermissions('salesforce:explore')
+@UseGuards(StudentSandboxParamGuard)
 export class SalesforceMetadataController {
   constructor(private readonly sfApi: SalesforceApiService) {}
 

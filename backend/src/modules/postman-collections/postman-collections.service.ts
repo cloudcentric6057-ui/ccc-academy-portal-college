@@ -259,6 +259,8 @@ export class PostmanCollectionsService {
   }
 
   async deleteCollection(id: string) {
+    const existing = await this.prisma.postmanCollection.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Postman collection not found.');
     await this.prisma.postmanCollection.delete({ where: { id } });
     return { ok: true };
   }

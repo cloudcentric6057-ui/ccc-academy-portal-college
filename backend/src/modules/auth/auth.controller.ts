@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Get, Post, Body, Query, Req, Res, Para
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { RoleCode } from '@prisma/client';
 import { AuthService } from './auth.service';
@@ -13,7 +13,13 @@ import {
   AuthenticatedContextUser,
 } from '../../common/decorators/auth.decorators';
 import { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } from '../../common/guards/auth.guards';
-import { getClientMeta } from '../../common/utils/request-meta';
+import { getClientMeta, isAllowedOrigin } from '../../common/utils/request-meta';
+import {
+  EmptyToUndefined,
+  IsComplexPassword,
+  MatchesField,
+  Trim,
+} from '../../common/validation/field-validators';
 
 class AdminLoginDto {
   @IsEmail()
@@ -43,6 +49,34 @@ class StudentPasswordLoginDto {
   password!: string;
 }
 
+class StaffPasswordLoginDto {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Salesforce Production Username is required.' })
+  salesforceProductionUsername!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Portal Password is required.' })
+  password!: string;
+}
+
+class ChangePasswordDto {
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'New Password is required.' })
+  @IsComplexPassword()
+  newPassword!: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @IsString()
+  @MatchesField('newPassword', { message: 'Passwords do not match.' })
+  confirmNewPassword?: string;
+}
+
 class StaffInitiateDto {
   @IsOptional()
   @IsString()
@@ -54,6 +88,12 @@ class StaffInitiateDto {
 
   @IsEnum(['TRAINER', 'COORDINATOR'])
   role!: 'TRAINER' | 'COORDINATOR';
+}
+
+class OAuthHandoffCompleteDto {
+  @IsString()
+  @IsNotEmpty({ message: 'OAuth handoff token is required.' })
+  handoff!: string;
 }
 
 @ApiTags('Authentication')
@@ -72,9 +112,8 @@ export class AuthController {
     const isProd = this.config.get<string>('NODE_ENV') === 'production';
     const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
 
-    if (rawOrigin) {
-      if (allowedOrigins.includes(rawOrigin)) return rawOrigin;
-      if (!isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawOrigin)) return rawOrigin;
+    if (rawOrigin && isAllowedOrigin(rawOrigin, allowedOrigins, isProd)) {
+      return rawOrigin;
     }
     return defaultOrigin;
   }
@@ -130,6 +169,66 @@ export class AuthController {
     });
     this.setAuthCookies(res, result.session.rawToken, result.session.csrfToken, result.session.expiresAt);
     return { user: result.user, csrfToken: result.session.csrfToken };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('trainer/login')
+  @ApiOperation({ summary: 'Authenticate Trainer with Salesforce Production Username and Portal Password' })
+  async trainerPasswordLogin(
+    @Body() dto: StaffPasswordLoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.auth.loginTrainerWithPassword(
+      dto.salesforceProductionUsername,
+      dto.password,
+      getClientMeta(req),
+    );
+    this.setAuthCookies(res, result.session.rawToken, result.session.csrfToken, result.session.expiresAt);
+    return { user: result.user, csrfToken: result.session.csrfToken };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('coordinator/login')
+  @ApiOperation({ summary: 'Authenticate Coordinator with Salesforce Production Username and Portal Password' })
+  async coordinatorPasswordLogin(
+    @Body() dto: StaffPasswordLoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.auth.loginCoordinatorWithPassword(
+      dto.salesforceProductionUsername,
+      dto.password,
+      getClientMeta(req),
+    );
+    this.setAuthCookies(res, result.session.rawToken, result.session.csrfToken, result.session.expiresAt);
+    return { user: result.user, csrfToken: result.session.csrfToken };
+  }
+
+  @Post('change-password')
+  @ApiOperation({ summary: 'Change portal password for the currently signed-in user' })
+  changePassword(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
+  ) {
+    return this.auth.changeOwnPassword(user.userId, user.sessionId, dto, getClientMeta(req));
+  }
+
+  @Post('staff/connect-production')
+  @Roles(RoleCode.TRAINER, RoleCode.COLLEGE_COORDINATOR)
+  @ApiOperation({ summary: 'Initiate Salesforce Production OAuth 2.0 PKCE verification for signed-in Trainer or Coordinator' })
+  connectStaffProduction(@CurrentUser() user: AuthenticatedContextUser, @Req() req: Request) {
+    return this.auth.initiateStaffProductionLogin(
+      user.email,
+      user.roleCode === RoleCode.TRAINER ? 'TRAINER' : 'COORDINATOR',
+      {
+        ...getClientMeta(req),
+        frontendOrigin: this.resolveSafeFrontendOrigin(req),
+      },
+    );
   }
 
   @Post('student/connect-sandbox')
@@ -232,14 +331,52 @@ export class AuthController {
         getClientMeta(req),
       );
       const targetOrigin = (result.frontendOrigin || fallbackUrl).replace(/\/+$/, '');
+      const redirectPath = result.redirectPath || '/student/dashboard';
+
       if (result.session) {
+        const callbackHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .split(':')[0]
+          .toLowerCase();
+        let targetHost = '';
+        try {
+          targetHost = new URL(targetOrigin).hostname.toLowerCase();
+        } catch {
+          targetHost = callbackHost;
+        }
+
+        if (targetHost && callbackHost && targetHost !== callbackHost) {
+          const handoff = this.auth.createOAuthHandoffToken({
+            ...result.session,
+            targetOrigin,
+          });
+          return res.redirect(
+            `${targetOrigin}/auth/oauth-complete?handoff=${encodeURIComponent(handoff)}&next=${encodeURIComponent(redirectPath)}`,
+          );
+        }
+
         this.setAuthCookies(res, result.session.rawToken, result.session.csrfToken, result.session.expiresAt);
       }
-      return res.redirect(`${targetOrigin}${result.redirectPath}`);
+      return res.redirect(`${targetOrigin}${redirectPath}`);
     } catch (err: any) {
       const msg = encodeURIComponent(err?.message || 'Salesforce authentication failed.');
       return res.redirect(`${fallbackUrl}/login?oauth_error=${msg}`);
     }
+  }
+
+  @Public()
+  @Post('oauth/complete')
+  @ApiOperation({ summary: 'Complete cross-host OAuth handoff and set session cookies on the active origin' })
+  async completeOAuthHandoff(
+    @Body() dto: OAuthHandoffCompleteDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : undefined;
+    const session = await this.auth.consumeOAuthHandoffToken(dto.handoff, rawOrigin);
+    this.setAuthCookies(res, session.rawToken, session.csrfToken, session.expiresAt);
+    return { ok: true, csrfToken: session.csrfToken };
   }
 
   @Get('me')

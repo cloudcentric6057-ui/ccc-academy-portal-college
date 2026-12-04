@@ -5,6 +5,8 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { flattenValidationErrors } from './common/validation/field-validators';
+import { isAllowedOrigin } from './common/utils/request-meta';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -18,15 +20,12 @@ async function bootstrap() {
   app.use(cookieParser(config.get<string>('COOKIE_SECRET') || 'dev-cookie-secret'));
 
   const frontendUrl = config.get<string>('FRONTEND_URL') || 'http://localhost:5173';
-  const allowedOrigins = frontendUrl.split(',').map((s) => s.trim());
+  const allowedOrigins = frontendUrl.split(',').map((s) => s.trim().replace(/\/+$/, ''));
   const isProd = config.get<string>('NODE_ENV') === 'production';
 
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      if (!isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      if (isAllowedOrigin(origin, allowedOrigins, isProd)) {
         return callback(null, true);
       }
       return callback(new Error(`Origin ${origin} not allowed by CORS`));
@@ -42,6 +41,7 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: flattenValidationErrors,
     }),
   );
 

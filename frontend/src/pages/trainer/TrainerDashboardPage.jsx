@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { dashboardService } from '../../services/portal.service.js';
+import { authService, dashboardService } from '../../services/portal.service.js';
+import { useToast } from '../../context/ToastContext.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import KpiCard from '../../components/common/KpiCard.jsx';
@@ -11,10 +12,23 @@ import { SkeletonCards } from '../../components/common/Skeleton.jsx';
 import { btnClass, INPUT_CLS, GRID_2, GRID_4, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function TrainerDashboardPage() {
+  const showToast = useToast();
   const [data, setData] = useState(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [connectingSf, setConnectingSf] = useState(false);
   const [error, setError] = useState('');
+
+  const handleVerifySalesforce = async () => {
+    setConnectingSf(true);
+    try {
+      const res = await authService.connectStaffProduction();
+      window.location.href = res.authorizationUrl;
+    } catch (e) {
+      showToast(e?.message || 'Unable to start Salesforce Production OAuth.', 'error');
+      setConnectingSf(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -53,7 +67,7 @@ export default function TrainerDashboardPage() {
     );
   }
 
-  const { trainer, assignedColleges = [], assignedBatches = [], totalStudents = 0, students = [], recentActivity = [] } = data;
+  const { trainer, assignedColleges = [], assignedBatches = [], assignedCourses = [], totalStudents = 0, students = [], recentActivity = [] } = data;
   const filteredStudents = students.filter((s) => {
     if (!search.trim()) return true;
     const term = search.toLowerCase();
@@ -96,7 +110,21 @@ export default function TrainerDashboardPage() {
       </div>
 
       <div className={GRID_2}>
-        <Card title="Trainer Profile" sub="Authenticated via Salesforce Production OAuth">
+        <Card
+          title="Trainer Profile"
+          sub="Portal session & Salesforce Production identity"
+          actions={
+            <button
+              type="button"
+              className={btnClass('secondary', { sm: true, loading: connectingSf })}
+              disabled={connectingSf}
+              onClick={handleVerifySalesforce}
+            >
+              <Icon name="cloud" size={14} />{' '}
+              {trainer?.salesforceUserId ? 'Re-verify SF Production' : 'Verify SF Production (OAuth)'}
+            </button>
+          }
+        >
           <dl className={KV_CLS}>
             <dt>Trainer ID</dt>
             <dd className="font-mono text-[#1a6fe0]">{trainer?.trainerId || '—'}</dd>
@@ -105,13 +133,31 @@ export default function TrainerDashboardPage() {
             <dt>Email</dt>
             <dd>{trainer?.email || '—'}</dd>
             <dt>SF Prod Username</dt>
-            <dd className="font-mono text-[12px]">{trainer?.salesforceUsername || '—'}</dd>
+            <dd className="font-mono text-[12px]">{trainer?.salesforceUsername || trainer?.salesforceProductionUsername || '—'}</dd>
             <dt>Primary College</dt>
             <dd>{trainer?.college?.name || 'Multi-College'}</dd>
+            <dt>Assigned Courses</dt>
+            <dd>
+              {assignedCourses.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {assignedCourses.map((c) => (
+                    <Badge key={c.id} tone="blue">
+                      {c.code} · {c.name}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                '—'
+              )}
+            </dd>
+            <dt>Last Login</dt>
+            <dd className="text-[12.5px] text-[#4d595e]">
+              {trainer?.lastLoginAt ? new Date(trainer.lastLoginAt).toLocaleString() : 'Active session'}
+            </dd>
           </dl>
         </Card>
 
-        <Card title="Assigned Batches" sub="Training cohorts & linked Sandboxes" flush>
+        <Card title="Assigned Batches & Courses" sub="Training cohorts, courses & linked Sandboxes" flush>
           {assignedBatches.length === 0 ? (
             <EmptyState icon="layers" title="No Assigned Batches" msg="Ask an administrator to assign you to a cohort." />
           ) : (
@@ -120,6 +166,7 @@ export default function TrainerDashboardPage() {
                 <thead>
                   <tr>
                     <th className={TH_CLS}>Batch</th>
+                    <th className={TH_CLS}>Course</th>
                     <th className={TH_CLS}>College</th>
                     <th className={TH_CLS}>Sandbox</th>
                     <th className={TH_CLS}>Students</th>
@@ -132,6 +179,7 @@ export default function TrainerDashboardPage() {
                         <div className="font-bold">{b.name}</div>
                         <div className="font-mono text-[11px] text-[#4d595e]">{b.code}</div>
                       </td>
+                      <td className={`${TD_CLS} text-[12.5px]`}>{b.course ? `${b.course.code} · ${b.course.name}` : '—'}</td>
                       <td className={`${TD_CLS} text-[13px]`}>{b.college?.name || '—'}</td>
                       <td className={`${TD_CLS} text-[12px]`}>{b.sandboxOrg?.name || 'Mixed'}</td>
                       <td className={`${TD_CLS} font-bold`}>{b._count?.students ?? 0}</td>

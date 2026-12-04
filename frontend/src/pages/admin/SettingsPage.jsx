@@ -7,6 +7,7 @@ import FormModal from '../../components/common/FormModal.jsx';
 import { Badge, StatusBadge } from '../../components/common/Badge.jsx';
 import { settingsService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function SettingsPage() {
@@ -171,6 +172,9 @@ export default function SettingsPage() {
               label: 'JSON Value',
               type: 'textarea',
               required: true,
+              requiredMessage: 'Policy JSON value is required.',
+              hint: 'Enter a valid JSON object ({ ... })',
+              validate: validators.jsonObject(),
               full: true,
               value: JSON.stringify(editSetting.value, null, 2),
             },
@@ -182,7 +186,7 @@ export default function SettingsPage() {
               showToast('Setting updated.');
               load();
             } catch (e) {
-              return e.message || 'Invalid JSON';
+              return e?.message ? e : { message: 'Invalid JSON syntax.', fieldErrors: { valueJson: 'Please enter valid JSON.' } };
             }
           }}
           onClose={() => setEditSetting(null)}
@@ -194,13 +198,40 @@ export default function SettingsPage() {
           title="Create Administrator Account"
           submitLabel="Create Admin"
           fields={[
-            { name: 'fullName', label: 'Full Name', required: true },
-            { name: 'email', label: 'Email', type: 'email', required: true },
-            { name: 'password', label: 'Initial Password (8+ chars)', type: 'password', required: true },
+            {
+              name: 'fullName',
+              label: 'Full Name',
+              required: true,
+              requiredMessage: 'Full Name is required.',
+              placeholder: 'Rahul Sharma',
+              hint: 'Alphabetic characters and supported punctuation',
+              validate: validators.personName('Full Name'),
+            },
+            {
+              name: 'email',
+              label: 'Email Address',
+              type: 'email',
+              required: true,
+              requiredMessage: 'Email Address is required.',
+              placeholder: 'admin@example.com',
+              hint: 'Valid unique administrator email',
+              validate: validators.email(),
+            },
+            {
+              name: 'password',
+              label: 'Initial Password',
+              type: 'password',
+              required: true,
+              requiredMessage: 'Password is required.',
+              placeholder: 'Minimum 8 chars (letters & numbers)',
+              hint: 'Must be at least 8 characters and include letters and numbers',
+              validate: validators.password(),
+            },
             {
               name: 'roleCode',
               label: 'Role',
               type: 'select',
+              required: true,
               value: 'ADMIN',
               options: [
                 { value: 'ADMIN', label: 'Admin' },
@@ -214,7 +245,7 @@ export default function SettingsPage() {
               showToast('Administrator created.');
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setNewAdminOpen(false)}

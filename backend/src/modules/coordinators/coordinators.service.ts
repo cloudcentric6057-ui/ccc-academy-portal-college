@@ -2,6 +2,11 @@ import { Injectable, ConflictException, NotFoundException } from '@nestjs/common
 import { Prisma, RecordStatus, RoleCode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { ensureParentRecordExists } from '../../common/utils/parent-child-guard';
+import {
+  throwDuplicateFieldError,
+  validateAndHashPortalPassword,
+} from '../../common/validation/field-validators';
 
 @Injectable()
 export class CoordinatorsService {
@@ -32,6 +37,7 @@ export class CoordinatorsService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
+          user: { select: { id: true, isActive: true, lastLoginAt: true } },
           college: {
             select: {
               id: true,
@@ -52,6 +58,7 @@ export class CoordinatorsService {
     const coord = await this.prisma.coordinator.findFirst({
       where: { id, deletedAt: null },
       include: {
+        user: { select: { id: true, isActive: true, lastLoginAt: true } },
         college: {
           include: {
             batches: { where: { deletedAt: null } },
@@ -71,6 +78,8 @@ export class CoordinatorsService {
       email: string;
       mobileNumber: string;
       salesforceProductionUsername: string;
+      password: string;
+      confirmPassword?: string;
       salesforceUserId?: string;
       collegeId: string;
       accessScope?: Record<string, boolean>;
@@ -89,22 +98,29 @@ export class CoordinatorsService {
         deletedAt: null,
       },
     });
-    if (dup) throw new ConflictException('Coordinator code, email, or Salesforce username already exists.');
+    if (dup) {
+      if (dup.coordinatorCode === code) throwDuplicateFieldError('coordinatorCode', 'This Coordinator Code already exists.');
+      if (dup.email === email) throwDuplicateFieldError('email', 'This email address is already registered.');
+      throwDuplicateFieldError('salesforceProductionUsername', 'This Salesforce Production Username is already registered.');
+    }
 
-    const college = await this.prisma.college.findFirst({ where: { id: dto.collegeId, deletedAt: null } });
-    if (!college) throw new NotFoundException('College not found.');
+    await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
 
     const role = await this.prisma.role.findUnique({ where: { code: RoleCode.COLLEGE_COORDINATOR } });
     if (!role) throw new NotFoundException('COLLEGE_COORDINATOR role is not seeded.');
 
     const existingUser = await this.prisma.user.findUnique({ where: { email } });
-    if (existingUser) throw new ConflictException('A portal user with this email already exists.');
+    if (existingUser) throwDuplicateFieldError('email', 'This email address is already registered.');
+
+    const passwordHash = await validateAndHashPortalPassword(dto.password, dto.confirmPassword);
+    const now = new Date();
 
     const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email,
           fullName: dto.fullName.trim(),
+          passwordHash,
           roleId: role.id,
           salesforceUsername: sfUsername,
           salesforceUserId: dto.salesforceUserId?.trim() || null,
@@ -128,6 +144,7 @@ export class CoordinatorsService {
             viewReports: true,
           }) as Prisma.InputJsonValue,
           status: dto.status || RecordStatus.ACTIVE,
+          passwordUpdatedAt: now,
         },
       });
     });
@@ -150,6 +167,8 @@ export class CoordinatorsService {
       email: string;
       mobileNumber: string;
       salesforceProductionUsername: string;
+      password: string;
+      confirmPassword: string;
       salesforceUserId: string;
       collegeId: string;
       accessScope: Record<string, boolean>;
@@ -160,6 +179,35 @@ export class CoordinatorsService {
   ) {
     const existing = await this.prisma.coordinator.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('Coordinator not found.');
+
+    const nextEmail = dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined;
+    const nextSfUser =
+      dto.salesforceProductionUsername !== undefined ? dto.salesforceProductionUsername.trim().toLowerCase() : undefined;
+    if (nextEmail || nextSfUser) {
+      const orClauses: Prisma.CoordinatorWhereInput[] = [];
+      if (nextEmail) orClauses.push({ email: nextEmail });
+      if (nextSfUser) orClauses.push({ salesforceProductionUsername: nextSfUser });
+      const dup = await this.prisma.coordinator.findFirst({
+        where: { id: { not: id }, deletedAt: null, OR: orClauses },
+      });
+      if (dup) {
+        if (nextEmail && dup.email === nextEmail) throwDuplicateFieldError('email', 'This email address is already registered.');
+        throwDuplicateFieldError('salesforceProductionUsername', 'This Salesforce Production Username is already registered.');
+      }
+      if (nextEmail) {
+        const dupUser = await this.prisma.user.findFirst({ where: { id: { not: existing.userId }, email: nextEmail } });
+        if (dupUser) throwDuplicateFieldError('email', 'This email address is already registered.');
+      }
+    }
+
+    if (dto.collegeId) {
+      await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
+    }
+
+    const nextPasswordHash = dto.password
+      ? await validateAndHashPortalPassword(dto.password, dto.confirmPassword)
+      : undefined;
+    const passwordChangedAt = nextPasswordHash ? new Date() : undefined;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const c = await tx.coordinator.update({
@@ -175,6 +223,7 @@ export class CoordinatorsService {
           ...(dto.collegeId !== undefined ? { collegeId: dto.collegeId } : {}),
           ...(dto.accessScope !== undefined ? { accessScope: dto.accessScope as Prisma.InputJsonValue } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(passwordChangedAt ? { passwordUpdatedAt: passwordChangedAt } : {}),
         },
       });
 
@@ -187,14 +236,18 @@ export class CoordinatorsService {
             ? { salesforceUsername: dto.salesforceProductionUsername.trim().toLowerCase() }
             : {}),
           ...(dto.salesforceUserId !== undefined ? { salesforceUserId: dto.salesforceUserId?.trim() || null } : {}),
+          ...(nextPasswordHash ? { passwordHash: nextPasswordHash } : {}),
           ...(dto.status !== undefined ? { isActive: dto.status === RecordStatus.ACTIVE } : {}),
         },
       });
 
-      if (dto.status === RecordStatus.INACTIVE) {
+      if (dto.status === RecordStatus.INACTIVE || nextPasswordHash) {
         await tx.studentSession.updateMany({
           where: { userId: existing.userId, revokedAt: null },
-          data: { revokedAt: new Date(), revokeReason: 'Coordinator deactivated' },
+          data: {
+            revokedAt: new Date(),
+            revokeReason: dto.status === RecordStatus.INACTIVE ? 'Coordinator deactivated' : 'Coordinator password reset',
+          },
         });
       }
 
@@ -205,11 +258,54 @@ export class CoordinatorsService {
       userId: actorUserId,
       action: 'COORDINATOR_UPDATED',
       collegeId: updated.collegeId,
-      metadata: { coordinatorCode: updated.coordinatorCode, status: updated.status },
+      metadata: {
+        coordinatorCode: updated.coordinatorCode,
+        status: updated.status,
+        passwordUpdated: Boolean(nextPasswordHash),
+      },
       ...meta,
     });
 
     return this.findOne(id);
+  }
+
+  async resetPassword(
+    id: string,
+    password: string,
+    confirmPassword: string | undefined,
+    actorUserId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const existing = await this.prisma.coordinator.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Coordinator not found.');
+
+    const passwordHash = await validateAndHashPortalPassword(password, confirmPassword);
+    const now = new Date();
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: existing.userId },
+        data: { passwordHash },
+      }),
+      this.prisma.coordinator.update({
+        where: { id },
+        data: { passwordUpdatedAt: now },
+      }),
+      this.prisma.studentSession.updateMany({
+        where: { userId: existing.userId, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'Password reset by administrator' },
+      }),
+    ]);
+
+    await this.auditLogs.logAction({
+      userId: actorUserId,
+      action: 'COORDINATOR_PASSWORD_RESET',
+      collegeId: existing.collegeId,
+      metadata: { coordinatorCode: existing.coordinatorCode },
+      ...meta,
+    });
+
+    return { ok: true, id: existing.id, passwordUpdatedAt: now };
   }
 
   async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {

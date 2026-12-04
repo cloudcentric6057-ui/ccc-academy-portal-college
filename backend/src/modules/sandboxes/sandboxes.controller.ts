@@ -1,23 +1,47 @@
 import { Controller, Get, Post, Put, Patch, Delete, Param, Query, Body, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
 import { Request } from 'express';
 import { OrgKind, RecordStatus, RoleCode, SandboxType } from '@prisma/client';
 import { SandboxesService } from './sandboxes.service';
 import { Roles, RequirePermissions, CurrentUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import {
+  API_VERSION_REGEX,
+  EmptyToNull,
+  EmptyToUndefined,
+  IsSalesforceOrgId,
+  IsValidWebUrl,
+  Trim,
+} from '../../common/validation/field-validators';
 
 class CreateSandboxDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Org / Sandbox Name is required.' })
+  @MinLength(2, { message: 'Org / Sandbox Name must be at least 2 characters.' })
+  @MaxLength(120)
   name!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Salesforce Organization ID is required.' })
+  @IsSalesforceOrgId()
   orgId!: string;
 
-  @IsUrl({ require_tld: true })
+  @Trim()
+  @IsNotEmpty({ message: 'Salesforce Instance URL is required.' })
+  @IsValidWebUrl(true, {
+    message: 'Please enter a valid HTTPS URL (e.g. https://example.sandbox.my.salesforce.com).',
+  })
   instanceUrl!: string;
 
-  @IsUrl({ require_tld: true })
+  @Trim()
+  @IsNotEmpty({ message: 'Salesforce Login URL is required.' })
+  @IsValidWebUrl(true, {
+    message: 'Please enter a valid HTTPS Login URL (e.g. https://test.salesforce.com).',
+  })
   loginUrl!: string;
 
   @IsOptional()
@@ -33,51 +57,80 @@ class CreateSandboxDto {
   status?: RecordStatus;
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
+  @EmptyToUndefined()
+  @Type(() => Number)
+  @IsInt({ message: 'Student Capacity must be a whole number.' })
+  @Min(1, { message: 'Student Capacity must be at least 1.' })
   capacity?: number;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
+  @MaxLength(500)
   description?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   collegeId?: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Connected App OAuth Client ID is required.' })
   oauthClientId!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'OAuth Client Secret is required.' })
   oauthClientSecret!: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @Matches(API_VERSION_REGEX, { message: 'API Version must follow the format v66.0.' })
   apiVersion?: string;
 
-  @IsString()
+  @Trim()
+  @IsNotEmpty({ message: 'OAuth Callback URL is required.' })
+  @IsValidWebUrl(false, {
+    message: 'Please enter a valid HTTP/HTTPS Callback URL (e.g. http://localhost:4000/api/auth/salesforce/callback).',
+  })
   callbackUrl!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   scopes?: string;
 }
 
 class UpdateSandboxDto {
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Org / Sandbox Name cannot be empty.' })
+  @MinLength(2, { message: 'Org / Sandbox Name must be at least 2 characters.' })
+  @MaxLength(120)
   name?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Salesforce Organization ID cannot be empty.' })
+  @IsSalesforceOrgId()
   orgId?: string;
 
   @IsOptional()
-  @IsUrl({ require_tld: true })
+  @Trim()
+  @IsValidWebUrl(true, {
+    message: 'Please enter a valid HTTPS URL (e.g. https://example.sandbox.my.salesforce.com).',
+  })
   instanceUrl?: string;
 
   @IsOptional()
-  @IsUrl({ require_tld: true })
+  @Trim()
+  @IsValidWebUrl(true, {
+    message: 'Please enter a valid HTTPS Login URL (e.g. https://test.salesforce.com).',
+  })
   loginUrl?: string;
 
   @IsOptional()
@@ -93,35 +146,49 @@ class UpdateSandboxDto {
   status?: RecordStatus;
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
+  @EmptyToNull()
+  @Type(() => Number)
+  @IsInt({ message: 'Student Capacity must be a whole number.' })
+  @Min(1, { message: 'Student Capacity must be at least 1.' })
   capacity?: number | null;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
+  @MaxLength(500)
   description?: string | null;
 
   @IsOptional()
+  @EmptyToNull()
   @IsString()
   collegeId?: string | null;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Connected App OAuth Client ID cannot be empty.' })
   oauthClientId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   oauthClientSecret?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @Matches(API_VERSION_REGEX, { message: 'API Version must follow the format v66.0.' })
   apiVersion?: string;
 
   @IsOptional()
-  @IsString()
+  @Trim()
+  @IsValidWebUrl(false, {
+    message: 'Please enter a valid HTTP/HTTPS Callback URL.',
+  })
   callbackUrl?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   scopes?: string;
 }

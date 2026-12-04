@@ -1,7 +1,13 @@
 import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
-import { Prisma, RecordStatus } from '@prisma/client';
+import { OrgKind, Prisma, RecordStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import {
+  assertNoChildRecords,
+  ensureParentRecordExists,
+  runLockedParentDelete,
+} from '../../common/utils/parent-child-guard';
+import { throwDuplicateFieldError, throwFieldError } from '../../common/validation/field-validators';
 
 @Injectable()
 export class BatchesService {
@@ -90,16 +96,33 @@ export class BatchesService {
   ) {
     const code = dto.code.trim().toUpperCase();
     const dup = await this.prisma.batch.findFirst({ where: { code, deletedAt: null } });
-    if (dup) throw new ConflictException('Batch code already exists.');
+    if (dup) throwDuplicateFieldError('code', 'This Batch Code already exists.');
 
-    const college = await this.prisma.college.findFirst({ where: { id: dto.collegeId, deletedAt: null } });
-    if (!college) throw new NotFoundException('College not found.');
+    await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
 
     if (dto.courseId) {
       const course = await this.prisma.course.findFirst({
         where: { id: dto.courseId, collegeId: dto.collegeId, deletedAt: null },
       });
-      if (!course) throw new BadRequestException('Selected course does not belong to the chosen college.');
+      if (!course) throwFieldError('courseId', 'Selected course does not belong to the chosen college.');
+    }
+    if (dto.trainerId) {
+      const trainer = await ensureParentRecordExists(this.prisma.trainer, dto.trainerId, 'trainer', {}, 'trainerId');
+      if (trainer?.collegeId && trainer.collegeId !== dto.collegeId) {
+        throwFieldError('trainerId', 'Selected trainer belongs to a different college.');
+      }
+    }
+    if (dto.sandboxOrgId) {
+      const sandbox = await ensureParentRecordExists(
+        this.prisma.salesforceOrg,
+        dto.sandboxOrgId,
+        'Salesforce Sandbox',
+        { orgKind: OrgKind.SANDBOX },
+        'sandboxOrgId',
+      );
+      if (sandbox?.collegeId && sandbox.collegeId !== dto.collegeId) {
+        throwFieldError('sandboxOrgId', 'Selected Sandbox belongs to a different college.');
+      }
     }
 
     const created = await this.prisma.batch.create({
@@ -148,6 +171,41 @@ export class BatchesService {
     const existing = await this.prisma.batch.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('Batch not found.');
 
+    if (dto.code !== undefined) {
+      const nextCode = dto.code.trim().toUpperCase();
+      const dup = await this.prisma.batch.findFirst({ where: { id: { not: id }, code: nextCode, deletedAt: null } });
+      if (dup) throwDuplicateFieldError('code', 'This Batch Code already exists.');
+    }
+    const nextStart = dto.startDate !== undefined ? new Date(dto.startDate) : existing.startDate;
+    const nextEnd = dto.endDate !== undefined ? (dto.endDate ? new Date(dto.endDate) : null) : existing.endDate;
+    if (nextEnd && nextEnd.getTime() < nextStart.getTime()) {
+      throwFieldError('endDate', 'End Date cannot be earlier than Start Date.');
+    }
+    if (dto.courseId) {
+      const course = await this.prisma.course.findFirst({
+        where: { id: dto.courseId, collegeId: existing.collegeId, deletedAt: null },
+      });
+      if (!course) throwFieldError('courseId', 'Selected course does not belong to the batch college.');
+    }
+    if (dto.trainerId) {
+      const trainer = await ensureParentRecordExists(this.prisma.trainer, dto.trainerId, 'trainer', {}, 'trainerId');
+      if (trainer?.collegeId && trainer.collegeId !== existing.collegeId) {
+        throwFieldError('trainerId', 'Selected trainer belongs to a different college.');
+      }
+    }
+    if (dto.sandboxOrgId) {
+      const sandbox = await ensureParentRecordExists(
+        this.prisma.salesforceOrg,
+        dto.sandboxOrgId,
+        'Salesforce Sandbox',
+        { orgKind: OrgKind.SANDBOX },
+        'sandboxOrgId',
+      );
+      if (sandbox?.collegeId && sandbox.collegeId !== existing.collegeId) {
+        throwFieldError('sandboxOrgId', 'Selected Sandbox belongs to a different college.');
+      }
+    }
+
     const updated = await this.prisma.batch.update({
       where: { id },
       data: {
@@ -195,12 +253,25 @@ export class BatchesService {
   }
 
   async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {
-    const existing = await this.prisma.batch.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundException('Batch not found.');
+    const existing = await runLockedParentDelete(this.prisma, 'batches', id, async (tx) => {
+      const batch = await tx.batch.findFirst({ where: { id, deletedAt: null } });
+      if (!batch) throw new NotFoundException('Batch not found.');
 
-    await this.prisma.batch.update({
-      where: { id },
-      data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
+      const students = await tx.student.findMany({
+        where: { batchId: id, deletedAt: null },
+        select: { id: true, fullName: true, studentId: true },
+        orderBy: { fullName: 'asc' },
+      });
+
+      assertNoChildRecords('Batch', [
+        { entityType: 'Student', rows: students, formatName: (s) => `${s.fullName} (${s.studentId})` },
+      ]);
+
+      await tx.batch.update({
+        where: { id },
+        data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
+      });
+      return batch;
     });
 
     await this.auditLogs.logAction({

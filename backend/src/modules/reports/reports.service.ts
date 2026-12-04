@@ -86,6 +86,14 @@ export class ReportsService {
         where: {
           ...(scopedCollege ? { collegeId: scopedCollege } : {}),
           ...(filters.batchId ? { batchId: filters.batchId } : {}),
+          ...(scopedTrainer
+            ? {
+                OR: [
+                  { batch: { trainerId: scopedTrainer } },
+                  { student: { trainerId: scopedTrainer } },
+                ],
+              }
+            : {}),
         },
         include: {
           student: { select: { studentId: true, fullName: true, email: true } },
@@ -115,7 +123,16 @@ export class ReportsService {
 
     if (type === 'logins') {
       const logs = await this.prisma.loginHistory.findMany({
-        where: { ...(scopedCollege ? { collegeId: scopedCollege } : {}) },
+        where: {
+          ...(scopedCollege ? { collegeId: scopedCollege } : {}),
+          ...(scopedTrainer
+            ? {
+                student: {
+                  OR: [{ trainerId: scopedTrainer }, { batch: { trainerId: scopedTrainer } }],
+                },
+              }
+            : {}),
+        },
         include: {
           student: { select: { studentId: true, fullName: true } },
           college: { select: { code: true } },

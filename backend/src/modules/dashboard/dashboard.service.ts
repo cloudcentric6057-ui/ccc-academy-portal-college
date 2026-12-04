@@ -181,11 +181,19 @@ export class DashboardService {
 
     try {
       const overview = await this.sfApi.getSandboxMetadataOverview(user, false);
+      const failureMsgs = Object.values(overview.failedModules || {}).map((m: any) => String(m || ''));
+      const isExpiredFailure =
+        overview.syncStatus === 'FAILED' && failureMsgs.some((m) => m.toLowerCase().includes('expired'));
+
       salesforceSummary = {
-        connected: true,
+        connected: !isExpiredFailure,
         correlationId: salesforceSummary.correlationId,
-        tokenStatus: 'ACTIVE',
-        errorCode: null,
+        tokenStatus: isExpiredFailure ? 'EXPIRED' : 'ACTIVE',
+        errorCode: isExpiredFailure ? 'CONNECTION_EXPIRED' : null,
+        error: isExpiredFailure
+          ? failureMsgs.find((m) => m.toLowerCase().includes('expired')) ||
+            'Salesforce session expired. Please reconnect via Salesforce PKCE.'
+          : undefined,
         source: overview.source,
         syncStatus: overview.syncStatus,
         syncedAt: overview.syncedAt,
@@ -239,55 +247,78 @@ export class DashboardService {
     const trainer = await this.prisma.trainer.findUnique({
       where: { id: user.trainerId },
       include: {
-        college: { select: { id: true, name: true, code: true } },
+        user: { select: { id: true, isActive: true, lastLoginAt: true } },
+        college: { select: { id: true, name: true, code: true, status: true } },
         batches: {
           where: { deletedAt: null },
           include: {
             college: { select: { id: true, name: true, code: true } },
+            course: { select: { id: true, name: true, code: true } },
             sandboxOrg: { select: { id: true, name: true, orgId: true } },
             _count: { select: { students: { where: { deletedAt: null } } } },
           },
-        },
-        students: {
-          where: { deletedAt: null },
-          include: {
-            college: { select: { id: true, name: true, code: true } },
-            batch: { select: { id: true, name: true, code: true } },
-            assignedSandbox: { select: { id: true, name: true, orgId: true } },
-            loginHistory: { orderBy: { createdAt: 'desc' }, take: 1 },
-          },
-          orderBy: { fullName: 'asc' },
         },
       },
     });
     if (!trainer) throw new NotFoundException('Trainer profile not found.');
 
+    const students = await this.prisma.student.findMany({
+      where: {
+        deletedAt: null,
+        OR: [{ trainerId: trainer.id }, { batch: { trainerId: trainer.id } }],
+      },
+      include: {
+        college: { select: { id: true, name: true, code: true } },
+        course: { select: { id: true, name: true, code: true } },
+        batch: { select: { id: true, name: true, code: true } },
+        assignedSandbox: { select: { id: true, name: true, orgId: true } },
+        loginHistory: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+      orderBy: { fullName: 'asc' },
+    });
+
     const collegeIds = new Set<string>();
     if (trainer.collegeId) collegeIds.add(trainer.collegeId);
     trainer.batches.forEach((b) => collegeIds.add(b.collegeId));
+    students.forEach((s) => collegeIds.add(s.collegeId));
 
     const colleges = await this.prisma.college.findMany({
       where: { id: { in: Array.from(collegeIds) }, deletedAt: null },
       select: { id: true, name: true, code: true, status: true },
     });
 
-    const studentIds = trainer.students.map((s) => s.id);
-    const recentActivity = await this.prisma.loginHistory.findMany({
-      where: { studentId: { in: studentIds } },
-      orderBy: { createdAt: 'desc' },
-      take: 15,
-      include: {
-        student: { select: { id: true, studentId: true, fullName: true } },
-        salesforceOrg: { select: { name: true, orgId: true } },
-      },
+    const courseMap = new Map<string, { id: string; name: string; code: string }>();
+    trainer.batches.forEach((b) => {
+      if (b.course) courseMap.set(b.course.id, b.course);
+    });
+    students.forEach((s) => {
+      if (s.course) courseMap.set(s.course.id, s.course);
     });
 
+    const studentIds = students.map((s) => s.id);
+    const recentActivity = studentIds.length
+      ? await this.prisma.loginHistory.findMany({
+          where: { studentId: { in: studentIds } },
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          include: {
+            student: { select: { id: true, studentId: true, fullName: true } },
+            salesforceOrg: { select: { name: true, orgId: true } },
+          },
+        })
+      : [];
+
     return {
-      trainer,
+      trainer: {
+        ...trainer,
+        salesforceUsername: trainer.salesforceProductionUsername,
+        lastLoginAt: trainer.lastLoginAt || trainer.user?.lastLoginAt || null,
+      },
       assignedColleges: colleges,
       assignedBatches: trainer.batches,
-      totalStudents: trainer.students.length,
-      students: trainer.students,
+      assignedCourses: Array.from(courseMap.values()),
+      totalStudents: students.length,
+      students,
       recentActivity,
     };
   }
@@ -297,12 +328,21 @@ export class DashboardService {
       throw new NotFoundException('Coordinator profile or college assignment not found.');
     }
 
-    const [coordinator, college, batches, trainers, students, assignments] = await Promise.all([
-      this.prisma.coordinator.findUnique({ where: { id: user.coordinatorId } }),
+    const [coordinator, college, courses, batches, trainers, students, assignments, recentActivity] = await Promise.all([
+      this.prisma.coordinator.findUnique({
+        where: { id: user.coordinatorId },
+        include: { user: { select: { id: true, isActive: true, lastLoginAt: true } } },
+      }),
       this.prisma.college.findUnique({ where: { id: user.collegeId } }),
+      this.prisma.course.findMany({
+        where: { collegeId: user.collegeId, deletedAt: null },
+        include: { _count: { select: { batches: { where: { deletedAt: null } }, students: { where: { deletedAt: null } } } } },
+        orderBy: { name: 'asc' },
+      }),
       this.prisma.batch.findMany({
         where: { collegeId: user.collegeId, deletedAt: null },
         include: {
+          course: { select: { id: true, name: true, code: true } },
           trainer: { select: { id: true, fullName: true, trainerId: true } },
           sandboxOrg: { select: { id: true, name: true, orgId: true } },
           _count: { select: { students: { where: { deletedAt: null } } } },
@@ -310,6 +350,10 @@ export class DashboardService {
       }),
       this.prisma.trainer.findMany({
         where: { collegeId: user.collegeId, deletedAt: null },
+        include: {
+          user: { select: { lastLoginAt: true } },
+          _count: { select: { batches: { where: { deletedAt: null } }, students: { where: { deletedAt: null } } } },
+        },
         orderBy: { fullName: 'asc' },
       }),
       this.prisma.student.findMany({
@@ -329,22 +373,41 @@ export class DashboardService {
           salesforceOrg: { select: { id: true, name: true, orgId: true } },
         },
       }),
+      this.prisma.loginHistory.findMany({
+        where: { collegeId: user.collegeId },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+        include: {
+          student: { select: { id: true, studentId: true, fullName: true } },
+          salesforceOrg: { select: { name: true, orgId: true } },
+        },
+      }),
     ]);
 
     return {
-      coordinator,
+      coordinator: coordinator
+        ? {
+            ...coordinator,
+            coordinatorId: coordinator.coordinatorCode,
+            salesforceUsername: coordinator.salesforceProductionUsername,
+            lastLoginAt: coordinator.lastLoginAt || coordinator.user?.lastLoginAt || null,
+          }
+        : null,
       college,
       totals: {
         totalStudents: students.length,
         activeStudents: students.filter((s) => s.status === RecordStatus.ACTIVE).length,
         totalBatches: batches.length,
         totalTrainers: trainers.length,
+        totalCourses: courses.length,
         activeAssignments: assignments.length,
       },
+      courses,
       batches,
       trainers,
       students,
       assignments,
+      recentActivity,
     };
   }
 }

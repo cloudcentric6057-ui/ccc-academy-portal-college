@@ -8,12 +8,13 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import { StatusBadge } from '../../components/common/Badge.jsx';
 import { coordinatorsService, collegesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useConfirm } from '../../context/ConfirmContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, INPUT_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function CoordinatorsPage() {
   const showToast = useToast();
-  const confirm = useConfirm();
+  const guardedDelete = useGuardedDelete();
 
   const [data, setData] = useState({ items: [], total: 0, page: 1, pages: 1, limit: 12 });
   const [colleges, setColleges] = useState([]);
@@ -22,6 +23,7 @@ export default function CoordinatorsPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [modalCoord, setModalCoord] = useState(undefined);
+  const [resetPasswordCoord, setResetPasswordCoord] = useState(null);
 
   useEffect(() => {
     collegesService.list({ limit: 100 }).then((r) => setColleges(r.items || [])).catch(() => {});
@@ -60,42 +62,108 @@ export default function CoordinatorsPage() {
     }
   };
 
-  const handleDelete = async (c) => {
-    const ok = await confirm({
+  const handleDelete = (c) =>
+    guardedDelete({
       title: 'Delete coordinator?',
-      message: `Remove coordinator ${c.fullName}?`,
+      message: `Are you sure you want to delete coordinator "${c.fullName}"?`,
       confirmLabel: 'Delete Coordinator',
-      danger: true,
+      successMessage: 'Coordinator deleted.',
+      onConfirmDelete: () => coordinatorsService.remove(c.id),
+      onSuccess: load,
     });
-    if (!ok) return;
-    try {
-      await coordinatorsService.remove(c.id);
-      showToast('Coordinator deleted.');
-      load();
-    } catch (e) {
-      showToast(e.message, 'error');
-    }
-  };
 
   const fields = (c) => [
-    { name: 'coordinatorCode', label: 'Coordinator Code', required: true, disabled: Boolean(c), value: c?.coordinatorCode, placeholder: 'e.g. CRD-001' },
-    { name: 'fullName', label: 'Full Name', required: true, value: c?.fullName },
-    { name: 'email', label: 'Email', type: 'email', required: true, value: c?.email },
-    { name: 'mobileNumber', label: 'Mobile Number', required: true, value: c?.mobileNumber },
+    {
+      name: 'coordinatorCode',
+      label: 'Coordinator Code',
+      required: true,
+      requiredMessage: 'Coordinator Code is required.',
+      disabled: Boolean(c),
+      value: c?.coordinatorCode,
+      placeholder: 'CRD001',
+      hint: 'Unique alphanumeric code (e.g. CRD001)',
+      validate: validators.code('Coordinator Code', 'CRD001'),
+    },
+    {
+      name: 'fullName',
+      label: 'Full Name',
+      required: true,
+      requiredMessage: 'Full Name is required.',
+      value: c?.fullName,
+      placeholder: 'Rahul Sharma',
+      hint: 'Alphabetic characters and supported punctuation',
+      validate: validators.personName('Full Name'),
+    },
+    {
+      name: 'email',
+      label: 'Email Address',
+      type: 'email',
+      required: true,
+      requiredMessage: 'Email Address is required.',
+      value: c?.email,
+      placeholder: 'coordinator@example.com',
+      hint: 'Valid unique email address',
+      validate: validators.email(),
+    },
+    {
+      name: 'mobileNumber',
+      label: 'Mobile Number',
+      type: 'tel',
+      required: true,
+      requiredMessage: 'Mobile Number is required.',
+      value: c?.mobileNumber,
+      placeholder: '+91 9876543210',
+      hint: '7–15 digits with optional + country code',
+      validate: validators.phone(),
+    },
     {
       name: 'salesforceProductionUsername',
       label: 'Salesforce Production Username',
+      type: 'email',
       required: true,
+      requiredMessage: 'Salesforce Production Username is required.',
       full: true,
       value: c?.salesforceProductionUsername,
+      placeholder: 'coordinator@example.com',
+      hint: 'Valid Salesforce Production login username',
+      validate: validators.sfUsername(),
+    },
+    {
+      name: 'password',
+      label: c ? 'New Portal Password (Optional)' : 'Password',
+      type: 'password',
+      required: !c,
+      requiredMessage: 'Password is required.',
+      autoComplete: 'new-password',
+      value: '',
+      placeholder: c ? 'Leave blank to keep current password' : 'Min 8 chars (Aa1@...)',
+      hint: '8+ chars with uppercase, lowercase, number, and special character',
+      validate: validators.complexPassword(),
+    },
+    {
+      name: 'confirmPassword',
+      label: c ? 'Confirm New Password' : 'Confirm Password',
+      type: 'password',
+      required: !c,
+      requiredMessage: 'Confirm Password is required.',
+      dependsOn: 'password',
+      validateWhenEmpty: true,
+      autoComplete: 'new-password',
+      value: '',
+      placeholder: 'Re-enter password',
+      hint: 'Must match the password entered above',
+      validate: validators.confirmPassword('password', 'Confirm Password'),
     },
     {
       name: 'collegeId',
       label: 'Assigned College',
       type: 'select',
       required: true,
+      requiredMessage: 'Please select a College.',
       value: c?.collegeId || colleges[0]?.id || '',
-      options: colleges.map((col) => ({ value: col.id, label: `${col.code} · ${col.name}` })),
+      options: colleges.length
+        ? colleges.map((col) => ({ value: col.id, label: `${col.code} · ${col.name}` }))
+        : [{ value: '', label: 'No active colleges available' }],
     },
     {
       name: 'status',
@@ -191,6 +259,14 @@ export default function CoordinatorsPage() {
                         <StatusBadge status={c.status} />
                       </td>
                       <td className={`${TD_CLS} whitespace-nowrap text-right [&_button+button]:ml-1`}>
+                        <button
+                          type="button"
+                          className={btnClass('ghost', { icon: true })}
+                          title="Reset Portal Password"
+                          onClick={() => setResetPasswordCoord(c)}
+                        >
+                          <Icon name="key" size={16} />
+                        </button>
                         <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => setModalCoord(c)}>
                           <Icon name="edit" size={16} />
                         </button>
@@ -220,19 +296,75 @@ export default function CoordinatorsPage() {
           fields={fields(modalCoord)}
           onSubmit={async (v) => {
             try {
+              const payload = { ...v };
+              if (modalCoord && !payload.password) {
+                delete payload.password;
+                delete payload.confirmPassword;
+              }
               if (modalCoord) {
-                await coordinatorsService.update(modalCoord.id, v);
+                await coordinatorsService.update(modalCoord.id, payload);
                 showToast('Coordinator updated.');
               } else {
-                await coordinatorsService.create(v);
+                await coordinatorsService.create(payload);
                 showToast('Coordinator created.');
               }
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setModalCoord(undefined)}
+        />
+      ) : null}
+
+      {resetPasswordCoord ? (
+        <FormModal
+          title={`Reset Password · ${resetPasswordCoord.fullName}`}
+          submitLabel="Reset Password"
+          intro={
+            <p className="text-[12.5px] text-[#4d595e] mb-3.5">
+              Set a new portal password for{' '}
+              <code className="font-mono text-[#1b2124]">{resetPasswordCoord.salesforceProductionUsername}</code>. Active
+              sessions will be signed out.
+            </p>
+          }
+          fields={[
+            {
+              name: 'password',
+              label: 'New Password',
+              type: 'password',
+              required: true,
+              requiredMessage: 'Password is required.',
+              full: true,
+              autoComplete: 'new-password',
+              placeholder: 'Min 8 chars (Aa1@...)',
+              hint: '8+ chars with uppercase, lowercase, number, and special character',
+              validate: validators.complexPassword(),
+            },
+            {
+              name: 'confirmPassword',
+              label: 'Confirm Password',
+              type: 'password',
+              required: true,
+              requiredMessage: 'Confirm Password is required.',
+              dependsOn: 'password',
+              validateWhenEmpty: true,
+              full: true,
+              autoComplete: 'new-password',
+              placeholder: 'Re-enter new password',
+              validate: validators.confirmPassword('password', 'Confirm Password'),
+            },
+          ]}
+          onSubmit={async (v) => {
+            try {
+              await coordinatorsService.resetPassword(resetPasswordCoord.id, v);
+              showToast(`Portal password reset for ${resetPasswordCoord.fullName}.`);
+              load();
+            } catch (e) {
+              return e;
+            }
+          }}
+          onClose={() => setResetPasswordCoord(null)}
         />
       ) : null}
     </>

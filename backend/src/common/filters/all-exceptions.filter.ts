@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { PARENT_DELETE_BLOCKED_MESSAGE } from '../utils/parent-child-guard';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -19,6 +20,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
     let code = 'INTERNAL_ERROR';
+    let extra: Record<string, any> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -29,14 +31,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const obj = res as Record<string, any>;
         message = obj.message || exception.message;
         code = obj.error || code;
+        for (const key of ['field', 'fieldErrors', 'parentEntity', 'totalChildren', 'childSummary', 'childRecords']) {
+          if (obj[key] !== undefined) extra[key] = obj[key];
+        }
       }
     } else if (exception instanceof Error) {
-      // Prisma unique constraint violation
       const prismaCode = (exception as any).code;
       if (prismaCode === 'P2002') {
         status = HttpStatus.CONFLICT;
+        const target = (exception as any).meta?.target;
+        const firstField = Array.isArray(target) ? String(target[target.length - 1]) : undefined;
         message = 'A record with the same unique identifier already exists.';
         code = 'DUPLICATE_RECORD';
+        if (firstField) {
+          extra.field = firstField;
+          extra.fieldErrors = { [firstField]: message };
+        }
+      } else if (prismaCode === 'P2003' || prismaCode === 'P2014' || prismaCode === '23503') {
+        status = HttpStatus.CONFLICT;
+        message = PARENT_DELETE_BLOCKED_MESSAGE;
+        code = 'PARENT_HAS_CHILDREN';
       } else if (prismaCode === 'P2025') {
         status = HttpStatus.NOT_FOUND;
         message = 'Requested record was not found.';
@@ -50,6 +64,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       error: code,
       message,
+      ...extra,
       timestamp: new Date().toISOString(),
       path: request.url,
     });

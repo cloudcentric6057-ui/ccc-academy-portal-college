@@ -9,6 +9,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { canonicalizeSalesforceUrl, normalizeSfId } from '../salesforce-oauth/salesforce-oauth.service';
+import {
+  assertNoChildRecords,
+  ensureParentRecordExists,
+  runLockedParentDelete,
+} from '../../common/utils/parent-child-guard';
+import { throwDuplicateFieldError } from '../../common/validation/field-validators';
 
 @Injectable()
 export class SandboxesService {
@@ -71,8 +77,9 @@ export class SandboxesService {
           _count: {
             select: {
               assignedStudents: { where: { deletedAt: null } },
-              assignments: { where: { isActive: true } },
+              assignments: { where: { isActive: true, student: { deletedAt: null } } },
               batches: { where: { deletedAt: null } },
+              postmanCollections: true,
             },
           },
         },
@@ -117,7 +124,7 @@ export class SandboxesService {
           },
         },
         assignments: {
-          where: { isActive: true },
+          where: { isActive: true, student: { deletedAt: null } },
           include: {
             student: {
               select: {
@@ -161,7 +168,10 @@ export class SandboxesService {
   ) {
     const orgId = dto.orgId.trim();
     const dup = await this.prisma.salesforceOrg.findFirst({ where: { orgId, deletedAt: null } });
-    if (dup) throw new ConflictException('A Salesforce Org with this Organization ID already exists.');
+    if (dup) throwDuplicateFieldError('orgId', 'This Salesforce Organization ID is already registered.');
+    if (dto.collegeId) {
+      await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
+    }
 
     const rawInstance = dto.instanceUrl.trim().replace(/\/+$/, '');
     const rawLogin = dto.loginUrl.trim().replace(/\/+$/, '');
@@ -240,6 +250,16 @@ export class SandboxesService {
       include: { configuration: true },
     });
     if (!existing) throw new NotFoundException('Salesforce Org not found.');
+    if (dto.orgId !== undefined) {
+      const nextOrgId = dto.orgId.trim();
+      const dup = await this.prisma.salesforceOrg.findFirst({
+        where: { id: { not: id }, orgId: nextOrgId, deletedAt: null },
+      });
+      if (dup) throwDuplicateFieldError('orgId', 'This Salesforce Organization ID is already registered.');
+    }
+    if (dto.collegeId) {
+      await ensureParentRecordExists(this.prisma.college, dto.collegeId, 'college', {}, 'collegeId');
+    }
 
     await this.prisma.$transaction(async (tx) => {
       await tx.salesforceOrg.update({
@@ -607,19 +627,60 @@ export class SandboxesService {
   }
 
   async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {
-    const existing = await this.prisma.salesforceOrg.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundException('Salesforce Org not found.');
+    const existing = await runLockedParentDelete(this.prisma, 'salesforce_orgs', id, async (tx) => {
+      const org = await tx.salesforceOrg.findFirst({ where: { id, deletedAt: null } });
+      if (!org) throw new NotFoundException('Salesforce Org not found.');
 
-    await this.prisma.$transaction([
-      this.prisma.salesforceOrg.update({
+      const [batches, students, activeAssignments, postmanCollections] = await Promise.all([
+        tx.batch.findMany({
+          where: { sandboxOrgId: id, deletedAt: null },
+          select: { id: true, name: true, code: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.student.findMany({
+          where: { assignedSandboxId: id, deletedAt: null },
+          select: { id: true, fullName: true, studentId: true },
+          orderBy: { fullName: 'asc' },
+        }),
+        tx.studentSandboxAssignment.findMany({
+          where: { salesforceOrgId: id, isActive: true, student: { deletedAt: null } },
+          select: {
+            id: true,
+            studentId: true,
+            student: { select: { fullName: true, studentId: true } },
+          },
+        }),
+        tx.postmanCollection.findMany({
+          where: { salesforceOrgId: id },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]);
+
+      const assignedStudentIds = new Set(students.map((s) => s.id));
+      const extraAssignments = activeAssignments.filter((a) => !assignedStudentIds.has(a.studentId));
+
+      assertNoChildRecords('Salesforce Org', [
+        { entityType: 'Batch', rows: batches, formatName: (b) => `${b.name} (${b.code})` },
+        { entityType: 'Student', rows: students, formatName: (s) => `${s.fullName} (${s.studentId})` },
+        {
+          entityType: 'Student',
+          rows: extraAssignments,
+          formatName: (a) => `${a.student.fullName} (${a.student.studentId})`,
+        },
+        { entityType: 'Postman Collection', rows: postmanCollections, formatName: (c) => c.name },
+      ]);
+
+      await tx.salesforceOrg.update({
         where: { id },
         data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
-      }),
-      this.prisma.studentSession.updateMany({
+      });
+      await tx.studentSession.updateMany({
         where: { salesforceOrgId: id, revokedAt: null },
         data: { revokedAt: new Date(), revokeReason: 'Salesforce Org deleted' },
-      }),
-    ]);
+      });
+      return org;
+    });
 
     await this.auditLogs.logAction({
       userId: actorUserId,

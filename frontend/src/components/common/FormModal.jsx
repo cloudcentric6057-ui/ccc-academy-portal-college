@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Modal from './Modal.jsx';
 import FormField from './FormField.jsx';
+import { extractSubmissionErrors, validateField } from '../../utils/formValidators.js';
 
 export default function FormModal({
   title,
@@ -26,47 +27,97 @@ export default function FormModal({
     });
     return init;
   });
-  const [invalidFields, setInvalidFields] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
+
+  const runFieldValidation = (field, rawVal, nextValues) => {
+    if (!field) return '';
+    return validateField(field, rawVal, nextValues);
+  };
 
   const handleChange = (name, val) => {
-    setValues((prev) => ({ ...prev, [name]: val }));
-    if (invalidFields[name]) {
-      setInvalidFields((prev) => ({ ...prev, [name]: false }));
+    const nextValues = { ...values, [name]: val };
+    setValues(nextValues);
+    setFieldErrors((prev) => {
+      const nextErrs = { ...prev };
+      fields.forEach((f) => {
+        if (f.name === name && (touched[name] || prev[name])) {
+          nextErrs[f.name] = runFieldValidation(f, val, nextValues);
+        } else if (
+          f.name !== name &&
+          (f.validateWhenEmpty || f.dependsOn === name) &&
+          (touched[f.name] || prev[f.name] || nextValues[f.name])
+        ) {
+          nextErrs[f.name] = runFieldValidation(f, nextValues[f.name], nextValues);
+        }
+      });
+      return nextErrs;
+    });
+    if (error) setError('');
+  };
+
+  const handleBlur = (name) => {
+    setTouched((prev) => ({ ...prev, [name]: true }));
+    const field = fields.find((f) => f.name === name);
+    if (field) {
+      const msg = runFieldValidation(field, values[name], values);
+      setFieldErrors((prev) => ({ ...prev, [name]: msg }));
     }
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     setError('');
-    const nextInvalid = {};
+    const nextErrors = {};
+    const nextTouched = {};
     let firstBad = null;
     const cleaned = {};
 
     fields.forEach((f) => {
+      nextTouched[f.name] = true;
       const raw = values[f.name];
-      const v = f.type === 'file' ? raw : String(raw ?? '').trim();
-      cleaned[f.name] = v;
-      const missing = f.required && !v;
-      const invalidEmail = f.type === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
-      const isBad = Boolean(missing || invalidEmail);
-      nextInvalid[f.name] = isBad;
-      if (!firstBad && missing) firstBad = { name: f.name, msg: `${f.label} is required.` };
-      if (!firstBad && invalidEmail) firstBad = { name: f.name, msg: `Enter a valid email address for ${f.label}.` };
+      cleaned[f.name] = f.type === 'file' ? raw : f.type === 'password' ? String(raw ?? '') : String(raw ?? '').trim();
     });
 
-    setInvalidFields(nextInvalid);
+    fields.forEach((f) => {
+      const msg = runFieldValidation(f, values[f.name], cleaned);
+      if (msg) {
+        nextErrors[f.name] = msg;
+        if (!firstBad) firstBad = { name: f.name, msg };
+      }
+    });
+
+    setTouched(nextTouched);
+    setFieldErrors(nextErrors);
+
     if (firstBad) {
-      setError(firstBad.msg);
       const el = document.getElementById(`f-${firstBad.name}`);
       if (el) el.focus();
       return;
     }
 
-    const res = await onSubmit(cleaned);
-    if (typeof res === 'string') {
-      setError(res);
-    } else if (res !== false) {
-      onClose();
+    submittingRef.current = true;
+    try {
+      const res = await onSubmit(cleaned);
+      const parsed = extractSubmissionErrors(res);
+      if (parsed) {
+        if (Object.keys(parsed.fieldErrors).length > 0) {
+          setFieldErrors((prev) => ({ ...prev, ...parsed.fieldErrors }));
+          const firstServerField = Object.keys(parsed.fieldErrors)[0];
+          const el = document.getElementById(`f-${firstServerField}`);
+          if (el) el.focus();
+        } else if (parsed.message) {
+          setError(parsed.message);
+        }
+        return false;
+      }
+      if (res !== false) {
+        onClose();
+      }
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -87,8 +138,10 @@ export default function FormModal({
             key={f.name}
             {...f}
             value={values[f.name]}
-            invalid={Boolean(invalidFields[f.name])}
+            error={fieldErrors[f.name] || ''}
+            invalid={Boolean(fieldErrors[f.name])}
             onChange={handleChange}
+            onBlur={handleBlur}
             onFileChange={handleChange}
           />
         ))}

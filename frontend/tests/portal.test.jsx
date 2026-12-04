@@ -15,6 +15,12 @@ import MetadataExplorerPage from '../src/pages/student/MetadataExplorerPage.jsx'
 import StudentActivityLogsPage from '../src/pages/student/StudentActivityLogsPage.jsx';
 import StudentDashboardPage from '../src/pages/student/StudentDashboardPage.jsx';
 import AdminSandboxMonitoringPage from '../src/pages/admin/AdminSandboxMonitoringPage.jsx';
+import { ConfirmProvider } from '../src/context/ConfirmContext.jsx';
+import { useGuardedDelete } from '../src/hooks/useGuardedDelete.js';
+import FormModal from '../src/components/common/FormModal.jsx';
+import TrainersPage from '../src/pages/admin/TrainersPage.jsx';
+import CoordinatorsPage from '../src/pages/admin/CoordinatorsPage.jsx';
+import { validators } from '../src/utils/formValidators.js';
 import { salesforceService, dashboardService } from '../src/services/portal.service.js';
 
 const mockAuthState = {
@@ -26,6 +32,8 @@ const mockAuthState = {
   refreshUser: vi.fn(),
   adminLogin: vi.fn(),
   studentLogin: vi.fn(),
+  trainerLogin: vi.fn(),
+  coordinatorLogin: vi.fn(),
   logout: vi.fn(),
   hasPermission: vi.fn(() => false),
 };
@@ -34,6 +42,8 @@ const mockInitiateStudentLogin = vi.fn();
 const mockInitiateTrainerLogin = vi.fn();
 const mockInitiateCoordinatorLogin = vi.fn();
 const mockCollegesOptions = vi.fn();
+const mockTrainersCreate = vi.fn();
+const mockCoordinatorsCreate = vi.fn();
 
 vi.mock('../src/contexts/AuthContext.jsx', async (importOriginal) => {
   const actual = await importOriginal();
@@ -43,8 +53,10 @@ vi.mock('../src/contexts/AuthContext.jsx', async (importOriginal) => {
   };
 });
 
+const mockToast = vi.fn();
+
 vi.mock('../src/context/ToastContext.jsx', () => ({
-  useToast: () => vi.fn(),
+  useToast: () => mockToast,
   ToastProvider: ({ children }) => children,
 }));
 
@@ -58,6 +70,23 @@ vi.mock('../src/services/portal.service.js', () => ({
   },
   collegesService: {
     options: (...args) => mockCollegesOptions(...args),
+    list: vi.fn().mockResolvedValue({ items: [{ id: 'col-1', code: 'COEP', name: 'COEP Tech' }] }),
+  },
+  trainersService: {
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pages: 1, limit: 12 }),
+    create: (...args) => mockTrainersCreate(...args),
+    update: vi.fn(),
+    resetPassword: vi.fn(),
+    toggleStatus: vi.fn(),
+    remove: vi.fn(),
+  },
+  coordinatorsService: {
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pages: 1, limit: 12 }),
+    create: (...args) => mockCoordinatorsCreate(...args),
+    update: vi.fn(),
+    resetPassword: vi.fn(),
+    toggleStatus: vi.fn(),
+    remove: vi.fn(),
   },
   studentsService: {
     create: vi.fn(),
@@ -160,7 +189,11 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     mockInitiateStudentLogin.mockReset();
     mockInitiateTrainerLogin.mockReset();
     mockInitiateCoordinatorLogin.mockReset();
+    mockAuthState.trainerLogin.mockReset();
+    mockAuthState.coordinatorLogin.mockReset();
     mockCollegesOptions.mockReset();
+    mockTrainersCreate.mockReset();
+    mockCoordinatorsCreate.mockReset();
   });
 
   afterEach(async () => {
@@ -216,8 +249,11 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       );
     });
 
-    expect(container.textContent).toContain('Coordinator Production Login');
-    expect(container.textContent).toContain('Registered Email or Coordinator ID');
+    expect(container.textContent).toContain('Coordinator Portal Login');
+    expect(container.textContent).toContain('Salesforce Production Username');
+    expect(container.textContent).toContain('Portal Password');
+    expect(container.textContent).toContain('Sign in as Coordinator');
+    expect(container.textContent).toContain('Verify Salesforce Production Identity (OAuth PKCE)');
   });
 
   it('redirects unauthenticated users to /login and blocks cross-role route access', async () => {
@@ -550,5 +586,327 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).toContain('00DO100000SlSYfMAN');
     expect(container.textContent).toContain('Student Developer Sandbox');
     expect(container.textContent).toContain('View Details');
+  });
+
+  it('displays parent-child warning dialog with exact child record names when parent deletion is blocked, then deletes once empty', async () => {
+    const deleteApi = vi
+      .fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Unable to delete this record. Please delete all associated child records first.'), {
+          statusCode: 409,
+          code: 'PARENT_HAS_CHILDREN',
+          childRecords: [
+            { id: 'c-1', entityType: 'Course', name: 'Computer Engineering (COMP)' },
+            { id: 's-1', entityType: 'Student', name: 'Aman Singh (STU90001)' },
+          ],
+          childSummary: [
+            { entityType: 'Course', count: 1, names: ['Computer Engineering (COMP)'] },
+            { entityType: 'Student', count: 1, names: ['Aman Singh (STU90001)'] },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce({ ok: true });
+    const onReload = vi.fn();
+
+    function TestDeleteHarness() {
+      const guardedDelete = useGuardedDelete();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            guardedDelete({
+              title: 'Delete college?',
+              message: 'Are you sure you want to delete COEP?',
+              confirmLabel: 'Delete college',
+              parentId: 'col-1',
+              onConfirmDelete: deleteApi,
+              onSuccess: onReload,
+            })
+          }
+        >
+          Trigger Delete
+        </button>
+      );
+    }
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/colleges']}>
+          <ConfirmProvider>
+            <TestDeleteHarness />
+          </ConfirmProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    const triggerBtn = container.querySelector('button');
+    await act(async () => {
+      triggerBtn.click();
+    });
+    expect(container.textContent).toContain('Delete college?');
+
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Delete college');
+    await act(async () => {
+      confirmBtn.click();
+    });
+
+    expect(container.textContent).toContain('Cannot Delete Record');
+    expect(container.textContent).toContain('Unable to delete this record. Please delete all associated child records first.');
+    expect(container.textContent).toContain('Computer Engineering (COMP)');
+    expect(container.textContent).toContain('Aman Singh (STU90001)');
+    expect(onReload).not.toHaveBeenCalled();
+
+    const closeBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Understood');
+    await act(async () => {
+      closeBtn.click();
+    });
+
+    // Retry once children are deleted
+    await act(async () => {
+      triggerBtn.click();
+    });
+    const confirmBtn2 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Delete college');
+    await act(async () => {
+      confirmBtn2.click();
+    });
+    expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it('FormModal renders field-level errors directly beneath invalid inputs, clears them on fix, and maps backend duplicate fieldErrors', async () => {
+    const onSubmit = vi.fn().mockResolvedValueOnce({
+      message: 'This College Code already exists.',
+      fieldErrors: { code: 'This College Code already exists.' },
+    });
+    const onClose = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <FormModal
+          title="Add College"
+          submitLabel="Create College"
+          fields={[
+            {
+              name: 'name',
+              label: 'College Name',
+              required: true,
+              requiredMessage: 'College Name is required.',
+            },
+            {
+              name: 'code',
+              label: 'College Code',
+              required: true,
+              requiredMessage: 'College Code is required.',
+              validate: validators.code('College Code', 'COEP001'),
+            },
+            {
+              name: 'email',
+              label: 'Email Address',
+              type: 'email',
+              required: true,
+              requiredMessage: 'Email Address is required.',
+              validate: validators.email(),
+            },
+          ]}
+          onSubmit={onSubmit}
+          onClose={onClose}
+        />,
+      );
+    });
+
+    // Submit empty form -> shows field-level required errors below fields
+    const form = container.querySelector('form');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('College Name is required.');
+    expect(container.textContent).toContain('College Code is required.');
+    expect(container.textContent).toContain('Email Address is required.');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Fill invalid email & valid name/code via native input setter
+    const setVal = (id, val) => {
+      const el = container.querySelector(`#${id}`);
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    await act(async () => {
+      setVal('f-name', 'COEP Tech');
+      setVal('f-code', 'COEP001');
+      setVal('f-email', 'not-an-email');
+    });
+    expect(container.textContent).not.toContain('College Name is required.');
+    expect(container.textContent).toContain('Please enter a valid email address.');
+
+    await act(async () => {
+      setVal('f-email', 'info@coep.edu');
+    });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: 'COEP Tech',
+      code: 'COEP001',
+      email: 'info@coep.edu',
+    });
+    // Server fieldErrors mapped directly under the code input while preserving form values
+    expect(container.textContent).toContain('This College Code already exists.');
+    expect(container.querySelector('#f-name').value).toBe('COEP Tech');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('supports Trainer & Coordinator password login on /login/trainer and /login/coordinator and blocks Admin routes', async () => {
+    mockAuthState.trainerLogin.mockResolvedValueOnce({ role: { code: 'TRAINER' } });
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/login/trainer']}>
+          <Routes>
+            <Route path="/login/trainer" element={<LoginPage initialMode="trainer" />} />
+            <Route path="/trainer/dashboard" element={<div>Trainer Home Workspace</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Salesforce Production Username');
+    expect(container.textContent).toContain('Portal Password');
+    expect(container.textContent).toContain('Sign in as Trainer');
+
+    const setInput = (id, val) => {
+      const el = container.querySelector(`#${id}`);
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    await act(async () => {
+      setInput('staff-username', 'arjun.mehta@cloudcentric.prod');
+      setInput('staff-password', 'Trainer@1234');
+    });
+
+    // Show/Hide password toggle works on login screen
+    const toggleBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Show');
+    await act(async () => {
+      toggleBtn.click();
+    });
+    expect(container.querySelector('#staff-password').type).toBe('text');
+
+    await act(async () => {
+      container.querySelector('#login-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mockAuthState.trainerLogin).toHaveBeenCalledWith('arjun.mehta@cloudcentric.prod', 'Trainer@1234');
+    expect(container.textContent).toContain('Trainer Home Workspace');
+
+    // Coordinator cannot access /admin/trainers
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+    mockAuthState.user = { fullName: 'Sneha Coord', email: 'sneha@coep.edu' };
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/trainers']}>
+          <Routes>
+            <Route path="/coordinator/dashboard" element={<div>Coordinator Home Workspace</div>} />
+            <Route
+              path="/admin/trainers"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN']} title="Trainers">
+                  <div>Admin Trainers Secret</div>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    expect(container.textContent).toContain('Coordinator Home Workspace');
+    expect(container.textContent).not.toContain('Admin Trainers Secret');
+  });
+
+  it('renders Password and Confirm Password in Add Trainer & Add Coordinator modals with Show/Hide and complexity validation', async () => {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/trainers']}>
+          <ConfirmProvider>
+            <TrainersPage />
+          </ConfirmProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    const addTrainerBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Add Trainer'));
+    await act(async () => {
+      addTrainerBtn.click();
+    });
+
+    const inputs = Array.from(container.querySelectorAll('form input, form select')).map((el) => el.name);
+    expect(inputs).toEqual([
+      'trainerId',
+      'fullName',
+      'email',
+      'mobileNumber',
+      'salesforceProductionUsername',
+      'password',
+      'confirmPassword',
+      'collegeId',
+      'status',
+    ]);
+    expect(container.textContent).toContain('8+ chars with uppercase, lowercase, number, and special character');
+
+    // Toggle Show/Hide password inside modal
+    const showPwBtn = container.querySelector('button[aria-label="Show Password"]');
+    expect(container.querySelector('#f-password').type).toBe('password');
+    await act(async () => {
+      showPwBtn.click();
+    });
+    expect(container.querySelector('#f-password').type).toBe('text');
+
+    // Submit empty -> Password & Confirm Password required errors appear
+    await act(async () => {
+      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('Password is required.');
+    expect(container.textContent).toContain('Confirm Password is required.');
+
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+
+    // Verify Add Coordinator modal has exact field ordering as well
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/coordinators']}>
+          <ConfirmProvider>
+            <CoordinatorsPage />
+          </ConfirmProvider>
+        </MemoryRouter>,
+      );
+    });
+    const addCoordBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Add Coordinator'),
+    );
+    await act(async () => {
+      addCoordBtn.click();
+    });
+
+    const coordInputs = Array.from(container.querySelectorAll('form input, form select')).map((el) => el.name);
+    expect(coordInputs).toEqual([
+      'coordinatorCode',
+      'fullName',
+      'email',
+      'mobileNumber',
+      'salesforceProductionUsername',
+      'password',
+      'confirmPassword',
+      'collegeId',
+      'status',
+    ]);
   });
 });

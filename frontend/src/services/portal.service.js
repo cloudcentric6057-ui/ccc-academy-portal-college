@@ -6,13 +6,20 @@ export const authService = {
   me: () => unwrap(api.get('/auth/me')),
   adminLogin: (email, password) => unwrap(api.post('/auth/admin/login', { email, password })),
   studentPasswordLogin: (payload) => unwrap(api.post('/auth/student/login', payload)),
+  trainerPasswordLogin: (salesforceProductionUsername, password) =>
+    unwrap(api.post('/auth/trainer/login', { salesforceProductionUsername, password })),
+  coordinatorPasswordLogin: (salesforceProductionUsername, password) =>
+    unwrap(api.post('/auth/coordinator/login', { salesforceProductionUsername, password })),
+  changePassword: (payload) => unwrap(api.post('/auth/change-password', payload)),
   connectStudentSandbox: () => unwrap(api.post('/auth/student/connect-sandbox')),
   connectStudentSandboxApp: () => unwrap(api.post('/auth/student/connect-sandbox-app')),
+  connectStaffProduction: () => unwrap(api.post('/auth/staff/connect-production')),
   connectAdminSandbox: (sandboxId) => unwrap(api.post(`/auth/admin/connect-sandbox/${encodeURIComponent(sandboxId)}`)),
   initiateStudentLogin: (identifier) => unwrap(api.post('/auth/student/initiate', { identifier })),
   initiateTrainerLogin: (identifier) => unwrap(api.post('/auth/trainer/initiate', { identifier })),
   initiateCoordinatorLogin: (identifier) => unwrap(api.post('/auth/coordinator/initiate', { identifier })),
   initiateStaffLogin: (identifier, role) => unwrap(api.post('/auth/staff/initiate', { identifier, role })),
+  completeOAuthHandoff: (handoff) => unwrap(api.post('/auth/oauth/complete', { handoff })),
   logout: () => unwrap(api.post('/auth/logout')),
   revokeUserSessions: (userId) => unwrap(api.post(`/auth/sessions/${userId}/revoke`)),
 };
@@ -47,6 +54,7 @@ export const trainersService = {
   create: (data) => unwrap(api.post('/trainers', data)),
   update: (id, data) => unwrap(api.put(`/trainers/${id}`, data)),
   toggleStatus: (id, status) => unwrap(api.patch(`/trainers/${id}/status`, { status })),
+  resetPassword: (id, data) => unwrap(api.post(`/trainers/${id}/reset-password`, data)),
   remove: (id) => unwrap(api.delete(`/trainers/${id}`)),
 };
 
@@ -56,6 +64,7 @@ export const coordinatorsService = {
   create: (data) => unwrap(api.post('/coordinators', data)),
   update: (id, data) => unwrap(api.put(`/coordinators/${id}`, data)),
   toggleStatus: (id, status) => unwrap(api.patch(`/coordinators/${id}/status`, { status })),
+  resetPassword: (id, data) => unwrap(api.post(`/coordinators/${id}/reset-password`, data)),
   remove: (id) => unwrap(api.delete(`/coordinators/${id}`)),
 };
 

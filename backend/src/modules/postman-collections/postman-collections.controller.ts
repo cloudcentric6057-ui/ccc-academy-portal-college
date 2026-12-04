@@ -12,18 +12,22 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiConsumes } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Request } from 'express';
 import { RoleCode } from '@prisma/client';
 import { PostmanCollectionsService } from './postman-collections.service';
 import { Roles, RequirePermissions, CurrentUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import { EmptyToUndefined, Trim } from '../../common/validation/field-validators';
 
 class ImportPostmanDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Target Salesforce Org / Sandbox.' })
   salesforceOrgId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   notes?: string;
 }

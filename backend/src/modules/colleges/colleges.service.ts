@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { Prisma, RecordStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { assertNoChildRecords, runLockedParentDelete } from '../../common/utils/parent-child-guard';
+import { throwDuplicateFieldError } from '../../common/validation/field-validators';
 
 @Injectable()
 export class CollegesService {
@@ -34,6 +36,8 @@ export class CollegesService {
         include: {
           _count: {
             select: {
+              courses: { where: { deletedAt: null } },
+              coordinators: { where: { deletedAt: null } },
               students: { where: { deletedAt: null } },
               batches: { where: { deletedAt: null } },
               trainers: { where: { deletedAt: null } },
@@ -149,7 +153,10 @@ export class CollegesService {
     const dup = await this.prisma.college.findFirst({
       where: { OR: [{ code }, { email }], deletedAt: null },
     });
-    if (dup) throw new ConflictException('A college with this code or email already exists.');
+    if (dup) {
+      if (dup.code === code) throwDuplicateFieldError('code', 'This College Code already exists.');
+      throwDuplicateFieldError('email', 'This email address is already registered.');
+    }
 
     const created = await this.prisma.college.create({
       data: {
@@ -191,6 +198,21 @@ export class CollegesService {
     const existing = await this.prisma.college.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('College not found.');
 
+    const nextCode = dto.code !== undefined ? dto.code.trim().toUpperCase() : undefined;
+    const nextEmail = dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined;
+    if (nextCode || nextEmail) {
+      const dupOr: Prisma.CollegeWhereInput[] = [];
+      if (nextCode) dupOr.push({ code: nextCode });
+      if (nextEmail) dupOr.push({ email: nextEmail });
+      const dup = await this.prisma.college.findFirst({
+        where: { id: { not: id }, deletedAt: null, OR: dupOr },
+      });
+      if (dup) {
+        if (nextCode && dup.code === nextCode) throwDuplicateFieldError('code', 'This College Code already exists.');
+        throwDuplicateFieldError('email', 'This email address is already registered.');
+      }
+    }
+
     const updated = await this.prisma.college.update({
       where: { id },
       data: {
@@ -226,19 +248,57 @@ export class CollegesService {
   }
 
   async remove(id: string, actorUserId: string, meta?: { ipAddress?: string; userAgent?: string }) {
-    const existing = await this.prisma.college.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundException('College not found.');
+    await runLockedParentDelete(this.prisma, 'colleges', id, async (tx) => {
+      const existing = await tx.college.findFirst({ where: { id, deletedAt: null } });
+      if (!existing) throw new NotFoundException('College not found.');
 
-    await this.prisma.$transaction([
-      this.prisma.college.update({
+      const [courses, batches, trainers, coordinators, salesforceOrgs, students] = await Promise.all([
+        tx.course.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, name: true, code: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.batch.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, name: true, code: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.trainer.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, fullName: true, trainerId: true },
+          orderBy: { fullName: 'asc' },
+        }),
+        tx.coordinator.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, fullName: true, coordinatorCode: true },
+          orderBy: { fullName: 'asc' },
+        }),
+        tx.salesforceOrg.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, name: true, orgId: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.student.findMany({
+          where: { collegeId: id, deletedAt: null },
+          select: { id: true, fullName: true, studentId: true },
+          orderBy: { fullName: 'asc' },
+        }),
+      ]);
+
+      assertNoChildRecords('College', [
+        { entityType: 'Course', rows: courses, formatName: (c) => `${c.name} (${c.code})` },
+        { entityType: 'Batch', rows: batches, formatName: (b) => `${b.name} (${b.code})` },
+        { entityType: 'Trainer', rows: trainers, formatName: (t) => `${t.fullName} (${t.trainerId})` },
+        { entityType: 'Coordinator', rows: coordinators, formatName: (c) => `${c.fullName} (${c.coordinatorCode})` },
+        { entityType: 'Salesforce Org', rows: salesforceOrgs, formatName: (o) => `${o.name} (${o.orgId})` },
+        { entityType: 'Student', rows: students, formatName: (s) => `${s.fullName} (${s.studentId})` },
+      ]);
+
+      await tx.college.update({
         where: { id },
         data: { deletedAt: new Date(), status: RecordStatus.INACTIVE },
-      }),
-      this.prisma.studentSession.updateMany({
-        where: { revokedAt: null, student: { collegeId: id } },
-        data: { revokedAt: new Date(), revokeReason: 'College deleted' },
-      }),
-    ]);
+      });
+    });
 
     await this.auditLogs.logAction({
       userId: actorUserId,

@@ -17,25 +17,27 @@ const LOGIN_MODES = {
   trainer: {
     icon: 'award',
     label: 'Trainer',
-    subtitle: 'Authenticate via the configured Salesforce Production org.',
-    inputLabel: 'Registered Email or Trainer ID',
-    placeholder: 'e.g. TRN-001 or trainer@cccinfotech.com',
-    missingError: 'Enter your registered Email address or Trainer ID.',
-    badgeTitle: 'Salesforce Production OAuth 2.0 (PKCE)',
-    badgeDetail: 'Validates your active Trainer profile, Production Org ID, and batch scope.',
-    buttonLabel: 'Continue with Salesforce Production',
+    subtitle: 'Sign in with your registered Salesforce Production Username and Portal Password.',
+    inputLabel: 'Salesforce Production Username',
+    placeholder: 'trainer@example.com',
+    missingError: 'Enter your Salesforce Production Username and Portal Password.',
+    badgeTitle: 'Portal Password + Optional Salesforce Production OAuth PKCE',
+    badgeDetail: 'Validates your active Trainer account, role, and batch/college scope.',
+    buttonLabel: 'Sign in as Trainer',
+    oauthButtonLabel: 'Verify Salesforce Production Identity (OAuth PKCE)',
     route: '/login/trainer',
   },
   coordinator: {
     icon: 'briefcase',
     label: 'Coordinator',
-    subtitle: 'Coordinator Production Login — scoped to your assigned college.',
-    inputLabel: 'Registered Email or Coordinator ID',
-    placeholder: 'e.g. CRD-001 or coordinator@college.edu',
-    missingError: 'Enter your registered Email address or Coordinator ID.',
-    badgeTitle: 'Salesforce Production OAuth 2.0 (PKCE)',
-    badgeDetail: 'Validates your active Coordinator profile, Production Org ID, and college scope.',
-    buttonLabel: 'Continue with Salesforce Production',
+    subtitle: 'Coordinator Portal Login — sign in with your Salesforce Production Username and Portal Password.',
+    inputLabel: 'Salesforce Production Username',
+    placeholder: 'coordinator@example.com',
+    missingError: 'Enter your Salesforce Production Username and Portal Password.',
+    badgeTitle: 'Portal Password + Optional Salesforce Production OAuth PKCE',
+    badgeDetail: 'Validates your active Coordinator account and assigned college permissions.',
+    buttonLabel: 'Sign in as Coordinator',
+    oauthButtonLabel: 'Verify Salesforce Production Identity (OAuth PKCE)',
     route: '/login/coordinator',
   },
   admin: {
@@ -49,7 +51,7 @@ const LOGIN_MODES = {
 };
 
 export default function LoginPage({ initialMode = 'student' }) {
-  const { isAuthenticated, roleCode, adminLogin, studentLogin } = useAuth();
+  const { isAuthenticated, roleCode, adminLogin, studentLogin, trainerLogin, coordinatorLogin } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -94,6 +96,26 @@ export default function LoginPage({ initialMode = 'student' }) {
     }
   };
 
+  const handleDirectStaffOAuth = async () => {
+    setError('');
+    const lookup = identifier.trim();
+    if (!lookup) {
+      setError('Enter your Salesforce Production Username first to verify via Salesforce OAuth.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res =
+        mode === 'trainer'
+          ? await authService.initiateTrainerLogin(lookup)
+          : await authService.initiateCoordinatorLogin(lookup);
+      window.location.href = res.authorizationUrl;
+    } catch (err) {
+      setError(err.message || 'Unable to initiate Salesforce Production OAuth.');
+      setBusy(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -117,24 +139,28 @@ export default function LoginPage({ initialMode = 'student' }) {
       }
 
       if (mode === 'trainer') {
-        if (!identifier.trim()) {
+        if (!identifier.trim() || !password) {
           setError(LOGIN_MODES.trainer.missingError);
           setBusy(false);
           return;
         }
-        const res = await authService.initiateTrainerLogin(identifier.trim());
-        window.location.href = res.authorizationUrl;
+        const profile = await trainerLogin(identifier.trim(), password);
+        if (profile) {
+          navigate(homePathForRole(profile.role.code), { replace: true });
+        }
         return;
       }
 
       if (mode === 'coordinator') {
-        if (!identifier.trim()) {
+        if (!identifier.trim() || !password) {
           setError(LOGIN_MODES.coordinator.missingError);
           setBusy(false);
           return;
         }
-        const res = await authService.initiateCoordinatorLogin(identifier.trim());
-        window.location.href = res.authorizationUrl;
+        const profile = await coordinatorLogin(identifier.trim(), password);
+        if (profile) {
+          navigate(homePathForRole(profile.role.code), { replace: true });
+        }
         return;
       }
 
@@ -231,6 +257,7 @@ export default function LoginPage({ initialMode = 'student' }) {
                     setError('');
                     setIdentifier('');
                     setPassword('');
+                    navigate(v.route);
                   }}
                 >
                   <Icon name={v.icon} size={16} />
@@ -309,22 +336,58 @@ export default function LoginPage({ initialMode = 'student' }) {
               </>
             ) : mode !== 'admin' ? (
               <>
-                <div className="flex flex-col gap-1.5 mb-4">
-                  <label htmlFor="oauth-identifier" className="font-bold text-[12.5px] text-[#1b2124]">
+                <div className="flex flex-col gap-1.5 mb-3.5">
+                  <label htmlFor="staff-username" className="font-bold text-[12.5px] text-[#1b2124]">
                     {activeCfg.inputLabel}
                   </label>
                   <input
-                    id="oauth-identifier"
+                    id="staff-username"
+                    type="text"
                     className={INPUT_CLS}
                     placeholder={activeCfg.placeholder}
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
+                    autoComplete="username"
                     required
                   />
                 </div>
-                <button className={btnClass('primary', { loading: busy, extra: 'w-full !py-2.5' })} disabled={busy} type="submit">
-                  {activeCfg.buttonLabel}
-                </button>
+                <div className="flex flex-col gap-1.5 mb-4">
+                  <label htmlFor="staff-password" className="font-bold text-[12.5px] text-[#1b2124]">
+                    Portal Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="staff-password"
+                      type={showPw ? 'text' : 'password'}
+                      className={`${INPUT_CLS} !pr-[70px]`}
+                      placeholder="Enter your portal password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 bg-transparent border-0 text-[#1a6fe0] font-bold text-[12px] px-2 py-1.5 rounded-[6px]"
+                      onClick={() => setShowPw((s) => !s)}
+                    >
+                      {showPw ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  <button className={btnClass('primary', { loading: busy, extra: 'w-full !py-2.5' })} disabled={busy} type="submit">
+                    {activeCfg.buttonLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className={btnClass('secondary', { extra: 'w-full !py-2.5' })}
+                    disabled={busy}
+                    onClick={handleDirectStaffOAuth}
+                  >
+                    <Icon name="cloud" size={15} /> {activeCfg.oauthButtonLabel}
+                  </button>
+                </div>
               </>
             ) : (
               <>

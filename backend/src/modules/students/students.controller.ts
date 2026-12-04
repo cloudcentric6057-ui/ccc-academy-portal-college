@@ -16,57 +16,89 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiConsumes } from '@nestjs/swagger';
-import { IsDateString, IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsDateString, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Request, Response } from 'express';
 import { RecordStatus, RoleCode, VerificationStatus } from '@prisma/client';
 import { StudentsService } from './students.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import {
+  EmptyToUndefined,
+  IsSalesforceUserId,
+  IsStrongPassword,
+  IsValidCode,
+  IsValidPersonName,
+  IsValidPhone,
+  Trim,
+} from '../../common/validation/field-validators';
 
 class CreateStudentDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Student ID is required.' })
+  @IsValidCode({ message: 'Student ID must be 2–32 alphanumeric characters (e.g. STU1001).' })
   studentId!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Student Name is required.' })
+  @IsValidPersonName({ message: 'Please enter a valid Student Name (e.g. Rahul Sharma).' })
   fullName!: string;
 
-  @IsEmail()
+  @Trim()
+  @IsNotEmpty({ message: 'Email Address is required.' })
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   email!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Mobile Number is required.' })
+  @IsValidPhone({ message: 'Please enter a valid mobile number (e.g. +91 9876543210).' })
   mobileNumber!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a College.' })
   collegeId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   courseId?: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Batch.' })
   batchId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   trainerId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   assignedSandboxId?: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Salesforce Username is required.' })
   salesforceUsername!: string;
 
   @IsOptional()
-  @IsEmail()
+  @EmptyToUndefined()
+  @IsEmail({}, { message: 'Please enter a valid Salesforce email address.' })
   salesforceEmail?: string;
 
   @IsOptional()
-  @IsString()
+  @EmptyToUndefined()
+  @IsSalesforceUserId()
   salesforceUserId?: string;
 
   @IsOptional()
-  @IsDateString()
+  @EmptyToUndefined()
+  @IsDateString({}, { message: 'Please enter a valid Enrollment Date.' })
   enrollmentDate?: string;
 
   @IsOptional()
@@ -74,54 +106,73 @@ class CreateStudentDto {
   status?: RecordStatus;
 
   @IsOptional()
-  @IsString()
-  @MinLength(8)
+  @EmptyToUndefined()
+  @IsStrongPassword()
   portalPassword?: string;
 }
 
 class UpdateStudentDto {
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Student Name cannot be empty.' })
+  @IsValidPersonName({ message: 'Please enter a valid Student Name (e.g. Rahul Sharma).' })
   fullName?: string;
 
   @IsOptional()
-  @IsEmail()
+  @Trim()
+  @IsNotEmpty({ message: 'Email Address cannot be empty.' })
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   email?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Mobile Number cannot be empty.' })
+  @IsValidPhone({ message: 'Please enter a valid mobile number (e.g. +91 9876543210).' })
   mobileNumber?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a College.' })
   collegeId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   courseId?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Batch.' })
   batchId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   trainerId?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
   assignedSandboxId?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Salesforce Username cannot be empty.' })
   salesforceUsername?: string;
 
   @IsOptional()
-  @IsEmail()
+  @EmptyToUndefined()
+  @IsEmail({}, { message: 'Please enter a valid Salesforce email address.' })
   salesforceEmail?: string;
 
   @IsOptional()
-  @IsString()
+  @EmptyToUndefined()
+  @IsSalesforceUserId()
   salesforceUserId?: string;
 
   @IsOptional()
@@ -129,8 +180,8 @@ class UpdateStudentDto {
   status?: RecordStatus;
 
   @IsOptional()
-  @IsString()
-  @MinLength(8)
+  @EmptyToUndefined()
+  @IsStrongPassword()
   portalPassword?: string;
 }
 
@@ -140,21 +191,28 @@ class ToggleStudentStatusDto {
 }
 
 class BulkImportDefaultsDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a College.' })
   collegeId!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Batch.' })
   batchId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   courseId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   trainerId?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   assignedSandboxId?: string;
 }
@@ -218,7 +276,11 @@ export class StudentsController {
     if (user.roleCode === RoleCode.COLLEGE_COORDINATOR && st.collegeId !== user.collegeId) {
       throw new ForbiddenException('You can only view students in your college.');
     }
-    if (user.roleCode === RoleCode.TRAINER && st.trainerId !== user.trainerId) {
+    if (
+      user.roleCode === RoleCode.TRAINER &&
+      st.trainerId !== user.trainerId &&
+      st.batch?.trainerId !== user.trainerId
+    ) {
       throw new ForbiddenException('You can only view your assigned students.');
     }
     return st;

@@ -116,7 +116,7 @@ export class SalesforceOAuthService {
   }
 
   async fetchUserIdentity(instanceUrl: string, accessToken: string): Promise<SalesforceUserIdentity> {
-    const url = `${instanceUrl.replace(/\/+$/, '')}/services/oauth2/userinfo`;
+    const url = `${canonicalizeSalesforceUrl(instanceUrl)}/services/oauth2/userinfo`;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -146,7 +146,7 @@ export class SalesforceOAuthService {
     const cfg = conn.salesforceOrg.configuration;
     const clientSecret = this.encryption.decrypt(cfg.oauthClientSecretEnc);
     const refreshToken = this.encryption.decrypt(conn.refreshTokenEnc);
-    const tokenEndpoint = `${conn.salesforceOrg.loginUrl.replace(/\/+$/, '')}/services/oauth2/token`;
+    const tokenEndpoint = `${canonicalizeSalesforceUrl(conn.salesforceOrg.loginUrl)}/services/oauth2/token`;
 
     const body = new URLSearchParams({
       grant_type: 'refresh_token',

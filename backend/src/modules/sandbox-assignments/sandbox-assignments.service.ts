@@ -3,6 +3,7 @@ import { OrgKind, RecordStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { throwFieldError } from '../../common/validation/field-validators';
 
 @Injectable()
 export class SandboxAssignmentsService {
@@ -51,13 +52,13 @@ export class SandboxAssignmentsService {
       }),
     ]);
 
-    if (!student) throw new NotFoundException('Student not found.');
-    if (!sandbox) throw new NotFoundException('Salesforce Sandbox not found.');
-    if (sandbox.status !== RecordStatus.ACTIVE) throw new BadRequestException('Sandbox is inactive.');
-    if (student.status !== RecordStatus.ACTIVE) throw new BadRequestException('Student is inactive.');
-    if (student.college.status !== RecordStatus.ACTIVE) throw new BadRequestException('Student college is inactive.');
+    if (!student) throwFieldError('studentId', 'Selected student does not exist or has been deleted.');
+    if (!sandbox) throwFieldError('salesforceOrgId', 'Selected Salesforce Sandbox does not exist or has been deleted.');
+    if (sandbox.status !== RecordStatus.ACTIVE) throwFieldError('salesforceOrgId', 'Selected Salesforce Sandbox is inactive.');
+    if (student.status !== RecordStatus.ACTIVE) throwFieldError('studentId', 'Selected student is inactive.');
+    if (student.college.status !== RecordStatus.ACTIVE) throwFieldError('studentId', 'Student college is inactive.');
     if (student.batch.collegeId !== student.collegeId) {
-      throw new BadRequestException('Student batch does not belong to student college.');
+      throwFieldError('studentId', 'Student batch does not belong to student college.');
     }
 
     const crossPolicy = await this.prisma.systemSetting.findUnique({
@@ -65,11 +66,11 @@ export class SandboxAssignmentsService {
     });
     const allowCross = Boolean((crossPolicy?.value as any)?.allowCrossCollegeSandboxAssignment);
     if (!allowCross && sandbox.collegeId && sandbox.collegeId !== student.collegeId) {
-      throw new BadRequestException('Cross-college Sandbox assignment is disabled by policy.');
+      throwFieldError('salesforceOrgId', 'Cross-college Sandbox assignment is disabled by policy.');
     }
 
     if (sandbox.capacity && student.assignedSandboxId !== sandbox.id && sandbox._count.assignments >= sandbox.capacity) {
-      throw new BadRequestException(`Sandbox "${sandbox.name}" has reached capacity (${sandbox.capacity}).`);
+      throwFieldError('salesforceOrgId', `Sandbox "${sandbox.name}" has reached capacity (${sandbox.capacity}).`);
     }
 
     const isReassignment = Boolean(student.assignedSandboxId && student.assignedSandboxId !== salesforceOrgId);

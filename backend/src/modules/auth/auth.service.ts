@@ -19,6 +19,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import {
+  throwFieldError,
+  validateAndHashPortalPassword,
+} from '../../common/validation/field-validators';
+import {
   SalesforceOAuthService,
   canonicalizeSalesforceUrl,
   normalizeSfId,
@@ -26,6 +30,8 @@ import {
 
 @Injectable()
 export class AuthService {
+  private readonly consumedHandoffNonces = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -54,7 +60,7 @@ export class AuthService {
     const csrfToken = this.encryption.generateRandomToken(24);
     const expiresAt = new Date(Date.now() + (await this.getSessionTtlMs()));
 
-    await this.prisma.studentSession.create({
+    const created = await this.prisma.studentSession.create({
       data: {
         tokenHash,
         csrfToken,
@@ -69,7 +75,71 @@ export class AuthService {
       },
     });
 
-    return { rawToken, csrfToken, expiresAt };
+    return { sessionId: created.id, rawToken, csrfToken, expiresAt };
+  }
+
+  createOAuthHandoffToken(params: {
+    sessionId: string;
+    rawToken: string;
+    csrfToken: string;
+    expiresAt: Date;
+    targetOrigin: string;
+  }): string {
+    const nonce = this.encryption.generateRandomToken(16);
+    const exp = Date.now() + 90_000;
+    return this.encryption.encrypt(
+      JSON.stringify({
+        nonce,
+        sessionId: params.sessionId,
+        rawToken: params.rawToken,
+        csrfToken: params.csrfToken,
+        expiresAt: params.expiresAt.toISOString(),
+        targetOrigin: params.targetOrigin.replace(/\/+$/, ''),
+        exp,
+      }),
+    );
+  }
+
+  async consumeOAuthHandoffToken(handoff: string, requestOrigin?: string) {
+    let payload: any;
+    try {
+      payload = JSON.parse(this.encryption.decrypt(handoff));
+    } catch {
+      throw new UnauthorizedException('Invalid OAuth handoff token.');
+    }
+
+    const now = Date.now();
+    for (const [k, exp] of this.consumedHandoffNonces.entries()) {
+      if (exp <= now) this.consumedHandoffNonces.delete(k);
+    }
+
+    if (!payload?.nonce || !payload?.rawToken || !payload?.exp || now > Number(payload.exp)) {
+      throw new UnauthorizedException('OAuth handoff token has expired.');
+    }
+    if (this.consumedHandoffNonces.has(payload.nonce)) {
+      throw new UnauthorizedException('OAuth handoff token has already been used.');
+    }
+    if (
+      requestOrigin &&
+      payload.targetOrigin &&
+      requestOrigin.replace(/\/+$/, '').toLowerCase() !== String(payload.targetOrigin).toLowerCase()
+    ) {
+      throw new ForbiddenException('OAuth handoff origin mismatch.');
+    }
+
+    this.consumedHandoffNonces.set(payload.nonce, Number(payload.exp));
+
+    const tokenHash = this.encryption.hashToken(String(payload.rawToken));
+    const session = await this.prisma.studentSession.findUnique({ where: { tokenHash } });
+    if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      throw new UnauthorizedException('Authenticated session is no longer active.');
+    }
+
+    return {
+      rawToken: String(payload.rawToken),
+      csrfToken: String(payload.csrfToken),
+      expiresAt: new Date(payload.expiresAt),
+    };
   }
 
   async loginAdmin(
@@ -304,6 +374,280 @@ export class AuthService {
         roleCode: RoleCode.STUDENT,
       },
     };
+  }
+
+  private async verifyStaffPasswordAndEstablishSession(params: {
+    roleCode: RoleCode;
+    authFlow: 'TRAINER_PORTAL_PASSWORD' | 'COORDINATOR_PORTAL_PASSWORD';
+    identifier: string;
+    password: string;
+    staff: {
+      id: string;
+      userId: string;
+      email: string;
+      fullName: string;
+      collegeId: string | null;
+      status: RecordStatus;
+      salesforceProductionUsername: string;
+      user: {
+        id: string;
+        isActive: boolean;
+        deletedAt: Date | null;
+        passwordHash: string | null;
+        role: { code: RoleCode };
+      } | null;
+    } | null;
+    collegeStatusError?: string | null;
+    meta?: { ipAddress?: string; userAgent?: string };
+  }) {
+    const label = params.roleCode === RoleCode.TRAINER ? 'Trainer' : 'Coordinator';
+    const staff = params.staff;
+
+    if (!staff || !staff.user || staff.user.deletedAt || staff.user.role?.code !== params.roleCode) {
+      await this.auditLogs.logLogin({
+        identifier: params.identifier,
+        authFlow: params.authFlow,
+        status: LoginStatus.FAILED,
+        failureReason: `No matching ${label} account`,
+        ...params.meta,
+      });
+      throw new UnauthorizedException('Invalid Salesforce Production Username or Portal Password.');
+    }
+
+    if (staff.status !== RecordStatus.ACTIVE || !staff.user.isActive) {
+      await this.auditLogs.logLogin({
+        userId: staff.userId,
+        collegeId: staff.collegeId,
+        identifier: params.identifier,
+        authFlow: params.authFlow,
+        status: LoginStatus.FAILED,
+        failureReason: `${label} account is inactive`,
+        ...params.meta,
+      });
+      throw new ForbiddenException(`Your ${label.toLowerCase()} account is inactive. Contact your administrator.`);
+    }
+
+    if (params.collegeStatusError) {
+      await this.auditLogs.logLogin({
+        userId: staff.userId,
+        collegeId: staff.collegeId,
+        identifier: params.identifier,
+        authFlow: params.authFlow,
+        status: LoginStatus.FAILED,
+        failureReason: params.collegeStatusError,
+        ...params.meta,
+      });
+      throw new ForbiddenException(params.collegeStatusError);
+    }
+
+    if (!staff.user.passwordHash) {
+      await this.auditLogs.logLogin({
+        userId: staff.userId,
+        collegeId: staff.collegeId,
+        identifier: params.identifier,
+        authFlow: params.authFlow,
+        status: LoginStatus.FAILED,
+        failureReason: 'Portal password not configured',
+        ...params.meta,
+      });
+      throw new UnauthorizedException(
+        `Portal password is not configured for this ${label.toLowerCase()} yet. Ask an Administrator to reset your password or use Salesforce Production OAuth.`,
+      );
+    }
+
+    const ok = await bcrypt.compare(params.password, staff.user.passwordHash);
+    if (!ok) {
+      await this.auditLogs.logLogin({
+        userId: staff.userId,
+        collegeId: staff.collegeId,
+        identifier: params.identifier,
+        authFlow: params.authFlow,
+        status: LoginStatus.FAILED,
+        failureReason: 'Incorrect portal password',
+        ...params.meta,
+      });
+      throw new UnauthorizedException('Invalid Salesforce Production Username or Portal Password.');
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: staff.userId }, data: { lastLoginAt: now } });
+      if (params.roleCode === RoleCode.TRAINER) {
+        await tx.trainer.update({ where: { id: staff.id }, data: { lastLoginAt: now } });
+      } else {
+        await tx.coordinator.update({ where: { id: staff.id }, data: { lastLoginAt: now } });
+      }
+    });
+
+    const session = await this.createSessionRecord({
+      userId: staff.userId,
+      roleCode: params.roleCode,
+      ...params.meta,
+    });
+
+    await this.auditLogs.logLogin({
+      userId: staff.userId,
+      collegeId: staff.collegeId,
+      identifier: staff.salesforceProductionUsername,
+      authFlow: params.authFlow,
+      status: LoginStatus.SUCCESS,
+      ...params.meta,
+    });
+    await this.auditLogs.logAction({
+      userId: staff.userId,
+      action: 'LOGIN_SUCCESS',
+      collegeId: staff.collegeId,
+      metadata: {
+        role: params.roleCode,
+        authFlow: params.authFlow,
+        salesforceUsername: staff.salesforceProductionUsername,
+      },
+      ...params.meta,
+    });
+
+    return {
+      session,
+      user: {
+        id: staff.userId,
+        email: staff.email,
+        fullName: staff.fullName,
+        roleCode: params.roleCode,
+      },
+    };
+  }
+
+  async loginTrainerWithPassword(
+    salesforceProductionUsername: string,
+    password: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const sfUsername = salesforceProductionUsername.trim().toLowerCase();
+    const trainer = await this.prisma.trainer.findFirst({
+      where: {
+        deletedAt: null,
+        salesforceProductionUsername: { equals: sfUsername, mode: 'insensitive' },
+      },
+      include: {
+        user: { include: { role: true } },
+        college: true,
+        batches: { where: { deletedAt: null }, include: { college: true } },
+      },
+    });
+
+    let collegeStatusError: string | null = null;
+    if (trainer) {
+      const collegePolicy = await this.prisma.systemSetting.findUnique({
+        where: { key: 'inactive_college_login_policy' },
+      });
+      const rejectInactiveCollege = (collegePolicy?.value as any)?.rejectInactiveCollege !== false;
+      if (rejectInactiveCollege) {
+        if (trainer.college && trainer.college.status !== RecordStatus.ACTIVE) {
+          collegeStatusError = 'Your assigned college is currently inactive.';
+        } else if (
+          trainer.batches.length > 0 &&
+          trainer.batches.every((b) => b.college?.status !== RecordStatus.ACTIVE)
+        ) {
+          collegeStatusError = 'All colleges linked to your assigned batches are inactive.';
+        }
+      }
+    }
+
+    return this.verifyStaffPasswordAndEstablishSession({
+      roleCode: RoleCode.TRAINER,
+      authFlow: 'TRAINER_PORTAL_PASSWORD',
+      identifier: sfUsername,
+      password,
+      staff: trainer,
+      collegeStatusError,
+      meta,
+    });
+  }
+
+  async loginCoordinatorWithPassword(
+    salesforceProductionUsername: string,
+    password: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const sfUsername = salesforceProductionUsername.trim().toLowerCase();
+    const coord = await this.prisma.coordinator.findFirst({
+      where: {
+        deletedAt: null,
+        salesforceProductionUsername: { equals: sfUsername, mode: 'insensitive' },
+      },
+      include: {
+        user: { include: { role: true } },
+        college: true,
+      },
+    });
+
+    let collegeStatusError: string | null = null;
+    if (coord && (!coord.college || coord.college.status !== RecordStatus.ACTIVE)) {
+      collegeStatusError = 'Your assigned college is currently inactive.';
+    }
+
+    return this.verifyStaffPasswordAndEstablishSession({
+      roleCode: RoleCode.COLLEGE_COORDINATOR,
+      authFlow: 'COORDINATOR_PORTAL_PASSWORD',
+      identifier: sfUsername,
+      password,
+      staff: coord,
+      collegeStatusError,
+      meta,
+    });
+  }
+
+  async changeOwnPassword(
+    userId: string,
+    currentSessionId: string,
+    dto: { currentPassword?: string; newPassword: string; confirmNewPassword?: string },
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      include: { role: true, trainerProfile: true, coordinatorProfile: true },
+    });
+    if (!user) throw new UnauthorizedException('User account not found or deactivated.');
+
+    if (user.passwordHash) {
+      if (!dto.currentPassword) {
+        throwFieldError('currentPassword', 'Current password is required.');
+      }
+      const matches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+      if (!matches) {
+        throwFieldError('currentPassword', 'Current password is incorrect.');
+      }
+    }
+
+    const nextHash = await validateAndHashPortalPassword(
+      dto.newPassword,
+      dto.confirmNewPassword,
+      'newPassword',
+      'confirmNewPassword',
+    );
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash: nextHash } });
+      if (user.trainerProfile) {
+        await tx.trainer.update({ where: { id: user.trainerProfile.id }, data: { passwordUpdatedAt: now } });
+      }
+      if (user.coordinatorProfile) {
+        await tx.coordinator.update({ where: { id: user.coordinatorProfile.id }, data: { passwordUpdatedAt: now } });
+      }
+      await tx.studentSession.updateMany({
+        where: { userId, id: { not: currentSessionId }, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'Password changed by user' },
+      });
+    });
+
+    await this.auditLogs.logAction({
+      userId,
+      action: 'PASSWORD_CHANGED',
+      metadata: { role: user.role.code },
+      ...meta,
+    });
+
+    return { ok: true, passwordUpdatedAt: now };
   }
 
   /**
@@ -1178,20 +1522,21 @@ export class AuthService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
       if (isTrainer) {
         await tx.trainer.update({
           where: { id: staffUser.id },
-          data: { salesforceUserId: identity.userId },
+          data: { salesforceUserId: identity.userId, lastLoginAt: now },
         });
       } else {
         await tx.coordinator.update({
           where: { id: staffUser.id },
-          data: { salesforceUserId: identity.userId },
+          data: { salesforceUserId: identity.userId, lastLoginAt: now },
         });
       }
       await tx.user.update({
         where: { id: staffUser.userId },
-        data: { salesforceUserId: identity.userId, lastLoginAt: new Date() },
+        data: { salesforceUserId: identity.userId, lastLoginAt: now },
       });
       await tx.salesforceOAuthConnection.upsert({
         where: { userId_salesforceOrgId: { userId: staffUser.userId, salesforceOrgId: org.id } },
@@ -1257,12 +1602,13 @@ export class AuthService {
   }
 
   async getSessionProfile(userId: string) {
-    return this.prisma.user.findUnique({
+    const profile = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
         email: true,
         fullName: true,
+        passwordHash: true,
         salesforceUserId: true,
         salesforceUsername: true,
         lastLoginAt: true,
@@ -1304,6 +1650,12 @@ export class AuthService {
         },
       },
     });
+    if (!profile) return null;
+    const { passwordHash, ...safeProfile } = profile;
+    return {
+      ...safeProfile,
+      hasPassword: Boolean(passwordHash),
+    };
   }
 
   async logoutSession(sessionId: string, userId: string, meta?: { ipAddress?: string; userAgent?: string }) {

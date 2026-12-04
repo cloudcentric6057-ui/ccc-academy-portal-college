@@ -10,11 +10,14 @@ import { PageSkeleton } from '../../components/common/Skeleton.jsx';
 import { Badge, StatusBadge, VerificationBadge } from '../../components/common/Badge.jsx';
 import { sandboxesService, postmanService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, GRID_2, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function SandboxDetailPage() {
   const { id } = useParams();
   const showToast = useToast();
+  const guardedDelete = useGuardedDelete();
 
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -166,6 +169,7 @@ export default function SandboxDetailPage() {
         <Tabs
           tabs={[
             { id: 'postman', label: `Postman Collections (${activeCollections.length})` },
+            { id: 'batches', label: `Assigned Batches (${org.batches?.length || 0})` },
             { id: 'students', label: `Assigned Students (${org.assignments?.length || 0})` },
           ]}
           active={tab}
@@ -188,9 +192,28 @@ export default function SandboxDetailPage() {
                             Version {latest?.versionNumber || 1} · {latest?.endpointCount || 0} API requests · File: {latest?.fileName}
                           </div>
                         </div>
-                        <Badge tone="info" plain>
-                          {col.versions?.length || 1} version(s)
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge tone="info" plain>
+                            {col.versions?.length || 1} version(s)
+                          </Badge>
+                          <button
+                            type="button"
+                            className={btnClass('ghost', { icon: true })}
+                            title={`Delete Postman collection ${col.name}`}
+                            onClick={() =>
+                              guardedDelete({
+                                title: 'Delete Postman collection?',
+                                message: `Remove "${col.name}" from ${org.name}?`,
+                                confirmLabel: 'Delete Collection',
+                                successMessage: 'Collection removed.',
+                                onConfirmDelete: () => postmanService.remove(col.id),
+                                onSuccess: load,
+                              })
+                            }
+                          >
+                            <Icon name="trash" size={16} />
+                          </button>
+                        </div>
                       </div>
                       <div className="overflow-x-auto">
                         <table className={TABLE_CLS}>
@@ -232,6 +255,41 @@ export default function SandboxDetailPage() {
                 msg="Import a Postman v2.1 JSON collection for this Sandbox."
                 icon="terminal"
               />
+            )
+          ) : null}
+
+          {tab === 'batches' ? (
+            org.batches?.length ? (
+              <div className="overflow-x-auto">
+                <table className={TABLE_CLS}>
+                  <thead>
+                    <tr>
+                      <th className={TH_CLS}>Code</th>
+                      <th className={TH_CLS}>Batch Name</th>
+                      <th className={TH_CLS}>College</th>
+                      <th className={TH_CLS}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {org.batches.map((b) => (
+                      <tr key={b.id} className={TBODY_TR_CLS}>
+                        <td className={TD_CLS}>
+                          <Link to="/admin/batches" className="text-[#0176d3] hover:underline">
+                            <b>{b.code}</b>
+                          </Link>
+                        </td>
+                        <td className={TD_CLS}>{b.name}</td>
+                        <td className={TD_CLS}>{b.college ? `${b.college.code} · ${b.college.name}` : '—'}</td>
+                        <td className={TD_CLS}>
+                          <StatusBadge status={b.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState title="No batches mapped to this Sandbox" icon="layers" />
             )
           ) : null}
 
@@ -288,9 +346,12 @@ export default function SandboxDetailPage() {
               type: 'file',
               accept: '.json,application/json',
               required: true,
+              requiredMessage: 'Please select a Postman Collection JSON file.',
+              hint: 'Upload a valid .json collection file',
+              validate: validators.fileExtensions(['.json']),
               full: true,
             },
-            { name: 'notes', label: 'Version Notes (Optional)', full: true },
+            { name: 'notes', label: 'Version Notes (Optional)', placeholder: 'Optional version notes', full: true },
           ]}
           onSubmit={async (v) => {
             try {
@@ -302,7 +363,7 @@ export default function SandboxDetailPage() {
               showToast('Postman collection imported and parsed.');
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setImportOpen(false)}

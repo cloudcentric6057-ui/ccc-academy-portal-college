@@ -11,16 +11,20 @@ import { PageSkeleton } from '../../components/common/Skeleton.jsx';
 import { StatusBadge, VerificationBadge } from '../../components/common/Badge.jsx';
 import { collegesService, coursesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, GRID_4, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function CollegeDetailPage() {
   const { id } = useParams();
   const showToast = useToast();
+  const guardedDelete = useGuardedDelete();
 
   const [college, setCollege] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('students');
   const [courseModalOpen, setCourseModalOpen] = useState(false);
+  const [editingCourse, setEditingCourse] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,6 +48,8 @@ export default function CollegeDetailPage() {
     { id: 'students', label: `Students (${college.students?.length || 0})` },
     { id: 'batches', label: `Batches (${college.batches?.length || 0})` },
     { id: 'trainers', label: `Trainers (${college.trainers?.length || 0})` },
+    { id: 'coordinators', label: `Coordinators (${college.coordinators?.length || 0})` },
+    { id: 'orgs', label: `Sandboxes (${college.salesforceOrgs?.length || 0})` },
     { id: 'sandboxes', label: `Sandbox Assignments (${college.assignments?.length || 0})` },
     { id: 'courses', label: `Courses (${college.courses?.length || 0})` },
   ];
@@ -202,6 +208,76 @@ export default function CollegeDetailPage() {
             )
           ) : null}
 
+          {tab === 'coordinators' ? (
+            college.coordinators?.length ? (
+              <div className="overflow-x-auto">
+                <table className={TABLE_CLS}>
+                  <thead>
+                    <tr>
+                      <th className={TH_CLS}>Code</th>
+                      <th className={TH_CLS}>Name</th>
+                      <th className={TH_CLS}>Email</th>
+                      <th className={TH_CLS}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {college.coordinators.map((co) => (
+                      <tr key={co.id} className={TBODY_TR_CLS}>
+                        <td className={TD_CLS}>{co.coordinatorCode}</td>
+                        <td className={TD_CLS}>
+                          <b>{co.fullName}</b>
+                        </td>
+                        <td className={TD_CLS}>{co.email}</td>
+                        <td className={TD_CLS}>
+                          <StatusBadge status={co.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState title="No coordinators assigned" icon="briefcase" />
+            )
+          ) : null}
+
+          {tab === 'orgs' ? (
+            college.salesforceOrgs?.length ? (
+              <div className="overflow-x-auto">
+                <table className={TABLE_CLS}>
+                  <thead>
+                    <tr>
+                      <th className={TH_CLS}>Sandbox Name</th>
+                      <th className={TH_CLS}>Org ID</th>
+                      <th className={TH_CLS}>Instance URL</th>
+                      <th className={TH_CLS}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {college.salesforceOrgs.map((org) => (
+                      <tr key={org.id} className={TBODY_TR_CLS}>
+                        <td className={TD_CLS}>
+                          <Link to={`/admin/sandboxes/${org.id}`}>
+                            <b>{org.name}</b>
+                          </Link>
+                        </td>
+                        <td className={TD_CLS}>
+                          <code className="font-mono text-[12px]">{org.orgId}</code>
+                        </td>
+                        <td className={TD_CLS}>{org.instanceUrl}</td>
+                        <td className={TD_CLS}>
+                          <StatusBadge status={org.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState title="No Salesforce orgs assigned" icon="cloud" />
+            )
+          ) : null}
+
           {tab === 'sandboxes' ? (
             college.assignments?.length ? (
               <div className="overflow-x-auto">
@@ -245,6 +321,7 @@ export default function CollegeDetailPage() {
                       <th className={TH_CLS}>Name</th>
                       <th className={TH_CLS}>Description</th>
                       <th className={TH_CLS}>Status</th>
+                      <th className={TH_CLS} />
                     </tr>
                   </thead>
                   <tbody>
@@ -258,6 +335,35 @@ export default function CollegeDetailPage() {
                         <td className={TD_CLS}>
                           <StatusBadge status={cr.status} />
                         </td>
+                        <td className={`${TD_CLS} text-right whitespace-nowrap [&_button+button]:ml-1`}>
+                          <button
+                            type="button"
+                            className={btnClass('ghost', { icon: true })}
+                            title={`Edit course ${cr.name}`}
+                            aria-label={`Edit course ${cr.name}`}
+                            onClick={() => setEditingCourse(cr)}
+                          >
+                            <Icon name="edit" size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className={btnClass('ghost', { icon: true })}
+                            title={`Delete course ${cr.name}`}
+                            aria-label={`Delete course ${cr.name}`}
+                            onClick={() =>
+                              guardedDelete({
+                                title: 'Delete course?',
+                                message: `Are you sure you want to delete course "${cr.name}" (${cr.code})?`,
+                                confirmLabel: 'Delete Course',
+                                successMessage: 'Course deleted.',
+                                onConfirmDelete: () => coursesService.remove(cr.id),
+                                onSuccess: load,
+                              })
+                            }
+                          >
+                            <Icon name="trash" size={16} />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -270,25 +376,58 @@ export default function CollegeDetailPage() {
         </div>
       </Card>
 
-      {courseModalOpen ? (
+      {courseModalOpen || editingCourse ? (
         <FormModal
-          title={`Add Course · ${college.code}`}
-          submitLabel="Add Course"
+          title={editingCourse ? `Edit Course · ${editingCourse.code}` : `Add Course · ${college.code}`}
+          submitLabel={editingCourse ? 'Save Changes' : 'Add Course'}
           fields={[
-            { name: 'name', label: 'Course / Department Name', required: true, placeholder: 'e.g. Computer Engineering' },
-            { name: 'code', label: 'Course Code', required: true, placeholder: 'e.g. COMP' },
-            { name: 'description', label: 'Description', type: 'textarea', full: true },
+            {
+              name: 'name',
+              label: 'Course / Department Name',
+              required: true,
+              requiredMessage: 'Course Name is required.',
+              value: editingCourse?.name || '',
+              placeholder: 'e.g. Computer Engineering',
+              hint: 'Full department or course name (min 2 characters)',
+              validate: validators.minLength(2, 'Course Name'),
+            },
+            {
+              name: 'code',
+              label: 'Course Code',
+              required: true,
+              requiredMessage: 'Course Code is required.',
+              value: editingCourse?.code || '',
+              placeholder: 'COMP',
+              hint: 'Unique code within college (e.g. COMP, IT01)',
+              validate: validators.code('Course Code', 'COMP'),
+            },
+            {
+              name: 'description',
+              label: 'Description',
+              type: 'textarea',
+              full: true,
+              placeholder: 'Optional course overview',
+              value: editingCourse?.description || '',
+            },
           ]}
           onSubmit={async (v) => {
             try {
-              await coursesService.create({ collegeId: college.id, ...v });
-              showToast('Course added.');
+              if (editingCourse) {
+                await coursesService.update(editingCourse.id, v);
+                showToast('Course updated.');
+              } else {
+                await coursesService.create({ collegeId: college.id, ...v });
+                showToast('Course added.');
+              }
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
-          onClose={() => setCourseModalOpen(false)}
+          onClose={() => {
+            setCourseModalOpen(false);
+            setEditingCourse(null);
+          }}
         />
       ) : null}
     </>

@@ -12,30 +12,56 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
 import { RecordStatus, RoleCode } from '@prisma/client';
 import { CollegesService } from './colleges.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import {
+  EmptyToUndefined,
+  IsValidCode,
+  IsValidPersonName,
+  IsValidPhone,
+  Trim,
+} from '../../common/validation/field-validators';
 
 class CreateCollegeDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'College Name is required.' })
+  @MinLength(2, { message: 'College Name must be at least 2 characters.' })
+  @MaxLength(150)
   name!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'College Code is required.' })
+  @IsValidCode({ message: 'College Code must be 2–32 alphanumeric characters (e.g. COEP001).' })
   code!: string;
 
-  @IsEmail()
+  @Trim()
+  @IsNotEmpty({ message: 'Email Address is required.' })
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   email!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Contact Number is required.' })
+  @IsValidPhone({ message: 'Please enter a valid mobile number (e.g. +91 9876543210).' })
   contactNumber!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Address is required.' })
+  @MinLength(3, { message: 'Address must be at least 3 characters.' })
+  @MaxLength(300)
   address!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Coordinator Name is required.' })
+  @IsValidPersonName({ message: 'Please enter a valid Coordinator Name (e.g. Rahul Sharma).' })
   coordinatorName!: string;
 
   @IsOptional()
@@ -45,30 +71,50 @@ class CreateCollegeDto {
 
 class UpdateCollegeDto {
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'College Name cannot be empty.' })
+  @MinLength(2, { message: 'College Name must be at least 2 characters.' })
+  @MaxLength(150)
   name?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'College Code cannot be empty.' })
+  @IsValidCode({ message: 'College Code must be 2–32 alphanumeric characters (e.g. COEP001).' })
   code?: string;
 
   @IsOptional()
-  @IsEmail()
+  @Trim()
+  @IsNotEmpty({ message: 'Email Address cannot be empty.' })
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   email?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Contact Number cannot be empty.' })
+  @IsValidPhone({ message: 'Please enter a valid mobile number (e.g. +91 9876543210).' })
   contactNumber?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Address cannot be empty.' })
+  @MinLength(3, { message: 'Address must be at least 3 characters.' })
+  @MaxLength(300)
   address?: string;
 
   @IsOptional()
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Coordinator Name cannot be empty.' })
+  @IsValidPersonName({ message: 'Please enter a valid Coordinator Name (e.g. Rahul Sharma).' })
   coordinatorName?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsEnum(RecordStatus)
   status?: RecordStatus;
 }

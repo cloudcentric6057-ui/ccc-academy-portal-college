@@ -9,12 +9,13 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import { Badge, StatusBadge } from '../../components/common/Badge.jsx';
 import { sandboxesService, collegesService, authService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useConfirm } from '../../context/ConfirmContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, INPUT_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function SandboxesPage() {
   const showToast = useToast();
-  const confirm = useConfirm();
+  const guardedDelete = useGuardedDelete();
   const navigate = useNavigate();
 
   const [data, setData] = useState({ items: [], total: 0, page: 1, pages: 1, limit: 20 });
@@ -85,28 +86,39 @@ export default function SandboxesPage() {
     }
   };
 
-  const handleDelete = async (org) => {
-    const ok = await confirm({
+  const handleDelete = (org) =>
+    guardedDelete({
       title: 'Delete Salesforce Org?',
-      message: `Delete "${org.name}" (${org.orgId})? Active sessions bound to this org will be revoked.`,
+      message: `Are you sure you want to delete "${org.name}" (${org.orgId})?`,
       confirmLabel: 'Delete Org',
-      danger: true,
+      successMessage: 'Salesforce Org deleted.',
+      onConfirmDelete: () => sandboxesService.remove(org.id),
+      onSuccess: load,
     });
-    if (!ok) return;
-    try {
-      await sandboxesService.remove(org.id);
-      showToast('Salesforce Org deleted.');
-      load();
-    } catch (e) {
-      showToast(e.message, 'error');
-    }
-  };
 
   const defaultCallback = `${window.location.origin.replace(/:\d+$/, ':4000')}/api/auth/salesforce/callback`;
 
   const fields = (o) => [
-    { name: 'name', label: 'Org / Sandbox Name', required: true, value: o?.name, placeholder: 'e.g. COEP2 Sandbox' },
-    { name: 'orgId', label: 'Salesforce Organization ID (18-char)', required: true, value: o?.orgId, placeholder: '00D...' },
+    {
+      name: 'name',
+      label: 'Org / Sandbox Name',
+      required: true,
+      requiredMessage: 'Org / Sandbox Name is required.',
+      value: o?.name,
+      placeholder: 'COEP2 Sandbox',
+      hint: 'Display name (min 2 characters)',
+      validate: validators.minLength(2, 'Org / Sandbox Name'),
+    },
+    {
+      name: 'orgId',
+      label: 'Salesforce Organization ID (15/18-char)',
+      required: true,
+      requiredMessage: 'Salesforce Organization ID is required.',
+      value: o?.orgId,
+      placeholder: '00DXXXXXXXXXXXX',
+      hint: '15- or 18-character Salesforce Org ID starting with 00D',
+      validate: validators.sfOrgId(),
+    },
     {
       name: 'orgKind',
       label: 'Org Kind',
@@ -133,42 +145,62 @@ export default function SandboxesPage() {
     {
       name: 'instanceUrl',
       label: 'Salesforce Instance URL',
+      type: 'url',
       required: true,
+      requiredMessage: 'Salesforce Instance URL is required.',
       value: o?.instanceUrl,
-      placeholder: 'https://your-domain.sandbox.my.salesforce.com',
+      placeholder: 'https://example.sandbox.my.salesforce.com',
+      hint: 'Valid HTTPS Salesforce base or My Domain URL',
+      validate: validators.httpsUrl(),
     },
     {
       name: 'loginUrl',
       label: 'Salesforce Login URL',
+      type: 'url',
       required: true,
+      requiredMessage: 'Salesforce Login URL is required.',
       value: o?.loginUrl,
-      placeholder: 'https://test.salesforce.com or My Domain URL',
+      placeholder: 'https://test.salesforce.com',
+      hint: 'Valid HTTPS OAuth login URL (e.g. https://test.salesforce.com)',
+      validate: validators.httpsUrl(),
     },
     {
       name: 'oauthClientId',
       label: 'Connected App OAuth Client ID',
       required: true,
+      requiredMessage: 'Connected App OAuth Client ID is required.',
       value: o?.configuration?.oauthClientId,
+      placeholder: '3MVG9...',
+      hint: 'Consumer Key from Salesforce Connected App / External Client App',
     },
     {
       name: 'oauthClientSecret',
       label: o ? 'New OAuth Client Secret (blank to keep)' : 'OAuth Client Secret (Encrypted at rest)',
       type: 'password',
       required: !o,
+      requiredMessage: 'OAuth Client Secret is required.',
+      hint: o ? 'Leave empty to retain existing encrypted secret' : 'Encrypted with AES-256-GCM before storage',
     },
     {
       name: 'apiVersion',
       label: 'API Version',
       required: true,
+      requiredMessage: 'API Version is required.',
       value: o?.configuration?.apiVersion || 'v66.0',
       placeholder: 'v66.0',
+      hint: 'Salesforce API version (e.g. v66.0)',
+      validate: validators.apiVersion(),
     },
     {
       name: 'callbackUrl',
-      label: 'OAuth Callback URL (must match Salesforce Connected App exactly)',
+      label: 'OAuth Callback URL',
+      type: 'url',
       required: true,
+      requiredMessage: 'OAuth Callback URL is required.',
       value: o?.configuration?.callbackUrl || defaultCallback,
       placeholder: 'http://localhost:4000/api/auth/salesforce/callback',
+      hint: 'Must match Salesforce Connected App Callback URL exactly',
+      validate: validators.webUrl(),
     },
     {
       name: 'collegeId',
@@ -183,6 +215,9 @@ export default function SandboxesPage() {
       type: 'number',
       min: 1,
       value: o?.capacity || '',
+      placeholder: '40',
+      hint: 'Maximum active assigned students (positive integer)',
+      validate: validators.positiveInt('Student Capacity'),
     },
     { name: 'description', label: 'Description', type: 'textarea', full: true, value: o?.description },
   ];
@@ -241,13 +276,19 @@ export default function SandboxesPage() {
                     <th className={TH_CLS}>Instance URL</th>
                     <th className={TH_CLS}>API</th>
                     <th className={`${TH_CLS} !text-right`}>Students</th>
+                    <th className={`${TH_CLS} !text-right`}>Children</th>
                     <th className={TH_CLS}>Connection</th>
                     <th className={TH_CLS}>Status</th>
                     <th className={TH_CLS} />
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((o) => (
+                  {data.items.map((o) => {
+                    const totalChildren =
+                      (o._count?.assignedStudents ?? 0) +
+                      (o._count?.batches ?? 0) +
+                      (o._count?.postmanCollections ?? o.postmanCollections?.length ?? 0);
+                    return (
                     <tr key={o.id} className={TBODY_TR_CLS}>
                       <td className={TD_CLS}>
                         <Link to={`/admin/sandboxes/${o.id}`}>
@@ -273,6 +314,11 @@ export default function SandboxesPage() {
                       <td className={`${TD_CLS} text-right tabular-nums`}>
                         {o._count?.assignedStudents ?? 0}
                         {o.capacity ? <span className="text-[#4d595e]"> / {o.capacity}</span> : null}
+                      </td>
+                      <td className={`${TD_CLS} text-right tabular-nums font-semibold`}>
+                        <Link to={`/admin/sandboxes/${o.id}`} className="text-[#0176d3] hover:underline">
+                          {totalChildren}
+                        </Link>
                       </td>
                       <td className={TD_CLS}>
                         {o.configuration?.lastTestStatus ? (
@@ -348,7 +394,8 @@ export default function SandboxesPage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -384,7 +431,7 @@ export default function SandboxesPage() {
               }
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setModalOrg(undefined)}

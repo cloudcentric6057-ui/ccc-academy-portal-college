@@ -1,29 +1,39 @@
 import { Controller, Get, Post, Patch, Param, Query, Body, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Request } from 'express';
 import { RoleCode } from '@prisma/client';
 import { SandboxAssignmentsService } from './sandbox-assignments.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { getClientMeta } from '../../common/utils/request-meta';
+import { EmptyToUndefined, Trim } from '../../common/validation/field-validators';
 
 class AssignStudentSandboxDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Student.' })
   studentId!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Salesforce Sandbox.' })
   salesforceOrgId!: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   reason?: string;
 }
 
 class AssignBatchSandboxDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Batch.' })
   batchId!: string;
 
+  @Trim()
   @IsString()
+  @IsNotEmpty({ message: 'Please select a Salesforce Sandbox.' })
   salesforceOrgId!: string;
 }
 

@@ -2,6 +2,7 @@ import { Injectable, ConflictException, NotFoundException } from '@nestjs/common
 import { RoleCode } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
+import { throwDuplicateFieldError } from '../../common/validation/field-validators';
 
 @Injectable()
 export class UsersService {
@@ -29,7 +30,7 @@ export class UsersService {
   async createAdmin(dto: { email: string; fullName: string; password: string; roleCode: RoleCode }) {
     const email = dto.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) throw new ConflictException('Email is already in use.');
+    if (existing) throwDuplicateFieldError('email', 'This email address is already registered.');
 
     const role = await this.prisma.role.findUnique({ where: { code: dto.roleCode } });
     if (!role) throw new NotFoundException('Role not found.');

@@ -4,6 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import { EncryptionService } from '../src/common/crypto/encryption.service';
+import { StudentSandboxParamGuard } from '../src/common/guards/auth.guards';
 import { PostmanCollectionsService } from '../src/modules/postman-collections/postman-collections.service';
 import {
   SalesforceOAuthService,
@@ -20,6 +21,25 @@ import {
 import { AdminSalesforceService } from '../src/modules/salesforce-api/admin-salesforce.service';
 import { SandboxesService } from '../src/modules/sandboxes/sandboxes.service';
 import { StudentsService } from '../src/modules/students/students.service';
+import { CollegesService } from '../src/modules/colleges/colleges.service';
+import { CoursesService } from '../src/modules/courses/courses.service';
+import { BatchesService } from '../src/modules/batches/batches.service';
+import { TrainersService } from '../src/modules/trainers/trainers.service';
+import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
+import { StudentsController } from '../src/modules/students/students.controller';
+import { CoursesController } from '../src/modules/courses/courses.controller';
+import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import { isAllowedOrigin } from '../src/common/utils/request-meta';
+import { ParentHasChildrenException, PARENT_DELETE_BLOCKED_MESSAGE } from '../src/common/utils/parent-child-guard';
+import {
+  flattenValidationErrors,
+  isComplexPasswordValue,
+  isValidPhoneNumber,
+  isValidUrlValue,
+  SF_ORG_ID_REGEX,
+  SF_USER_ID_REGEX,
+  CODE_REGEX,
+} from '../src/common/validation/field-validators';
 
 describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () => {
   describe('EncryptionService (AES-256-GCM)', () => {
@@ -1159,6 +1179,739 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           verifiedOrgId: '00DO100000SlVORAAA',
         } as any),
       ).rejects.toThrow('Salesforce connection expired');
+    });
+
+    it('rejects frontend Sandbox/Org override attempts in StudentSandboxParamGuard and canonicalizes Lightning refresh URLs', async () => {
+      const guard = new StudentSandboxParamGuard();
+      const mkCtx = (query: any, body: any = {}) =>
+        ({
+          switchToHttp: () => ({
+            getRequest: () => ({
+              user: {
+                roleCode: 'STUDENT',
+                studentId: 'stu-1',
+                assignedSandboxId: 'sbx-1',
+                verifiedOrgId: '00DO100000SlSYfMAN',
+              },
+              query,
+              body,
+            }),
+          }),
+        }) as any;
+
+      expect(guard.canActivate(mkCtx({ sandboxId: 'sbx-1', orgId: '00DO100000SlSYf' }))).toBe(true);
+      expect(() => guard.canActivate(mkCtx({ sandboxId: 'sbx-2' }))).toThrow(ForbiddenException);
+      expect(() => guard.canActivate(mkCtx({ orgId: '00DO100000SlVORAAA' }))).toThrow(ForbiddenException);
+      expect(() => guard.canActivate(mkCtx({}, { studentId: 'stu-2' }))).toThrow(ForbiddenException);
+
+      const enc = new EncryptionService({ get: () => undefined } as any);
+      const prismaMock: any = {
+        salesforceOAuthConnection: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'conn-1',
+            isRevoked: false,
+            refreshTokenEnc: enc.encrypt('rtok-1'),
+            salesforceOrg: {
+              loginUrl: 'https://cloudcentric--coep1.sandbox.lightning.force.com/',
+              configuration: {
+                oauthClientId: 'cid-1',
+                oauthClientSecretEnc: enc.encrypt('sec-1'),
+              },
+            },
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+      };
+      const oAuth = new SalesforceOAuthService(prismaMock, enc);
+      const origFetch = globalThis.fetch;
+      try {
+        const fetchMock = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({ access_token: 'new-tok-1' }),
+        } as any);
+        globalThis.fetch = fetchMock;
+        const fresh = await oAuth.refreshAccessToken('conn-1');
+        expect(fresh).toBe('new-tok-1');
+        expect(String(fetchMock.mock.calls[0][0])).toBe(
+          'https://cloudcentric--coep1.sandbox.my.salesforce.com/services/oauth2/token',
+        );
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
+  });
+
+  describe('Parent-Child Deletion Guard & Integrity Validation', () => {
+    const auditMock = { logAction: vi.fn().mockResolvedValue({}) } as any;
+    const enc = new EncryptionService({ get: () => undefined } as any);
+
+    it('blocks College deletion when child Courses, Batches, Trainers, Coordinators, Sandboxes, or Students exist and succeeds after children removed', async () => {
+      const collegeUpdate = vi.fn().mockResolvedValue({});
+      const prismaMock: any = {
+        college: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'col-1', name: 'COEP', code: 'COEP' }),
+          update: collegeUpdate,
+        },
+        course: { findMany: vi.fn().mockResolvedValue([{ id: 'crs-1', name: 'Computer Engineering', code: 'COMP' }]) },
+        batch: { findMany: vi.fn().mockResolvedValue([{ id: 'bat-1', name: 'Batch 2026-A', code: 'COEP-B1' }]) },
+        trainer: { findMany: vi.fn().mockResolvedValue([]) },
+        coordinator: { findMany: vi.fn().mockResolvedValue([]) },
+        salesforceOrg: { findMany: vi.fn().mockResolvedValue([]) },
+        student: { findMany: vi.fn().mockResolvedValue([{ id: 'stu-1', fullName: 'Aman Singh', studentId: 'STU90001' }]) },
+      };
+      const svc = new CollegesService(prismaMock, auditMock);
+
+      let caught: any;
+      try {
+        await svc.remove('col-1', 'admin-1');
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(ParentHasChildrenException);
+      const body = caught.getResponse();
+      expect(body.message).toBe(PARENT_DELETE_BLOCKED_MESSAGE);
+      expect(body.error).toBe('PARENT_HAS_CHILDREN');
+      expect(body.childRecords.map((r: any) => r.name)).toEqual([
+        'Computer Engineering (COMP)',
+        'Batch 2026-A (COEP-B1)',
+        'Aman Singh (STU90001)',
+      ]);
+      expect(collegeUpdate).not.toHaveBeenCalled();
+
+      prismaMock.course.findMany.mockResolvedValue([]);
+      prismaMock.batch.findMany.mockResolvedValue([]);
+      prismaMock.student.findMany.mockResolvedValue([]);
+      const res = await svc.remove('col-1', 'admin-1');
+      expect(res).toEqual({ ok: true });
+      expect(collegeUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks Course, Batch, Trainer, and Sandbox deletion when child records exist and allows delete once empty', async () => {
+      const courseUpdate = vi.fn().mockResolvedValue({});
+      const coursePrisma: any = {
+        course: { findFirst: vi.fn().mockResolvedValue({ id: 'crs-1', name: 'Comp' }), update: courseUpdate },
+        batch: { findMany: vi.fn().mockResolvedValue([{ id: 'bat-1', name: 'B1', code: 'B1' }]) },
+        student: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const coursesSvc = new CoursesService(coursePrisma);
+      await expect(coursesSvc.remove('crs-1')).rejects.toThrow(PARENT_DELETE_BLOCKED_MESSAGE);
+      expect(courseUpdate).not.toHaveBeenCalled();
+      coursePrisma.batch.findMany.mockResolvedValue([]);
+      await expect(coursesSvc.remove('crs-1')).resolves.toEqual({ ok: true });
+
+      const batchUpdate = vi.fn().mockResolvedValue({});
+      const batchPrisma: any = {
+        batch: { findFirst: vi.fn().mockResolvedValue({ id: 'bat-1', collegeId: 'col-1', code: 'B1' }), update: batchUpdate },
+        student: { findMany: vi.fn().mockResolvedValue([{ id: 'stu-1', fullName: 'Rohan', studentId: 'STU01' }]) },
+      };
+      const batchesSvc = new BatchesService(batchPrisma, auditMock);
+      await expect(batchesSvc.remove('bat-1', 'admin-1')).rejects.toThrow(PARENT_DELETE_BLOCKED_MESSAGE);
+      expect(batchUpdate).not.toHaveBeenCalled();
+      batchPrisma.student.findMany.mockResolvedValue([]);
+      await expect(batchesSvc.remove('bat-1', 'admin-1')).resolves.toEqual({ ok: true });
+
+      const trainerUpdate = vi.fn().mockResolvedValue({});
+      const trainerPrisma: any = {
+        trainer: { findFirst: vi.fn().mockResolvedValue({ id: 'trn-1', userId: 'u-1', trainerId: 'TRN-1' }), update: trainerUpdate },
+        user: { update: vi.fn().mockResolvedValue({}) },
+        studentSession: { updateMany: vi.fn().mockResolvedValue({}) },
+        batch: { findMany: vi.fn().mockResolvedValue([]) },
+        student: { findMany: vi.fn().mockResolvedValue([{ id: 'stu-1', fullName: 'Rohan', studentId: 'STU01' }]) },
+        $transaction: vi.fn(async (cb: any) => cb(trainerPrisma)),
+      };
+      const trainersSvc = new TrainersService(trainerPrisma, auditMock);
+      await expect(trainersSvc.remove('trn-1', 'admin-1')).rejects.toThrow(PARENT_DELETE_BLOCKED_MESSAGE);
+      expect(trainerUpdate).not.toHaveBeenCalled();
+      trainerPrisma.student.findMany.mockResolvedValue([]);
+      await expect(trainersSvc.remove('trn-1', 'admin-1')).resolves.toEqual({ ok: true });
+      expect(trainerUpdate).toHaveBeenCalledTimes(1);
+
+      const sbxUpdate = vi.fn().mockResolvedValue({});
+      const sbxPrisma: any = {
+        salesforceOrg: { findFirst: vi.fn().mockResolvedValue({ id: 'sbx-1', orgId: '00D1' }), update: sbxUpdate },
+        studentSession: { updateMany: vi.fn().mockResolvedValue({}) },
+        batch: { findMany: vi.fn().mockResolvedValue([]) },
+        student: { findMany: vi.fn().mockResolvedValue([]) },
+        studentSandboxAssignment: { findMany: vi.fn().mockResolvedValue([]) },
+        postmanCollection: { findMany: vi.fn().mockResolvedValue([{ id: 'pm-1', name: 'Salesforce REST API' }]) },
+        $transaction: vi.fn(async (cb: any) => cb(sbxPrisma)),
+      };
+      const sbxSvc = new SandboxesService(sbxPrisma, enc, auditMock);
+      await expect(sbxSvc.remove('sbx-1', 'admin-1')).rejects.toThrow(PARENT_DELETE_BLOCKED_MESSAGE);
+      expect(sbxUpdate).not.toHaveBeenCalled();
+      sbxPrisma.postmanCollection.findMany.mockResolvedValue([]);
+      await expect(sbxSvc.remove('sbx-1', 'admin-1')).resolves.toEqual({ ok: true });
+      expect(sbxUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('AllExceptionsFilter preserves childRecords details and translates database FK errors (P2003) into 409 conflict', () => {
+      const filter = new AllExceptionsFilter();
+      const jsonFn = vi.fn();
+      const statusFn = vi.fn().mockReturnValue({ json: jsonFn });
+      const host: any = {
+        switchToHttp: () => ({
+          getResponse: () => ({ status: statusFn }),
+          getRequest: () => ({ method: 'DELETE', url: '/api/colleges/col-1' }),
+        }),
+      };
+
+      const err = new ParentHasChildrenException([{ id: 'bat-1', entityType: 'Batch', name: 'COEP B1' }], 'College');
+      filter.catch(err, host);
+      expect(statusFn).toHaveBeenCalledWith(409);
+      expect(jsonFn.mock.calls[0][0]).toMatchObject({
+        statusCode: 409,
+        error: 'PARENT_HAS_CHILDREN',
+        message: PARENT_DELETE_BLOCKED_MESSAGE,
+        childRecords: [{ id: 'bat-1', entityType: 'Batch', name: 'COEP B1' }],
+      });
+
+      const fkErr = Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' });
+      filter.catch(fkErr, host);
+      expect(statusFn).toHaveBeenLastCalledWith(409);
+      expect(jsonFn.mock.calls[1][0]).toMatchObject({
+        statusCode: 409,
+        error: 'PARENT_HAS_CHILDREN',
+        message: PARENT_DELETE_BLOCKED_MESSAGE,
+      });
+    });
+
+    it('validates that parent records exist (and are not deleted) when creating or updating child records, and locks parent row on delete', async () => {
+      const coursePrisma: any = {
+        college: { findFirst: vi.fn().mockResolvedValue(null) },
+        course: { findFirst: vi.fn(), create: vi.fn() },
+      };
+      const coursesSvc = new CoursesService(coursePrisma);
+      await expect(
+        coursesSvc.create({ collegeId: 'deleted-col', name: 'Comp', code: 'CMP' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(coursePrisma.course.create).not.toHaveBeenCalled();
+
+      const batchPrisma: any = {
+        batch: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ id: 'bat-1', collegeId: 'col-1' }), create: vi.fn() },
+        college: { findFirst: vi.fn().mockResolvedValue({ id: 'col-1' }) },
+        trainer: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      const batchesSvc = new BatchesService(batchPrisma, auditMock);
+      await expect(
+        batchesSvc.create({ name: 'B1', code: 'B1', collegeId: 'col-1', trainerId: 'missing-trn', startDate: '2026-01-01' }, 'admin-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(batchPrisma.batch.create).not.toHaveBeenCalled();
+
+      const sbxPrisma: any = {
+        salesforceOrg: { findFirst: vi.fn().mockResolvedValue(null) },
+        college: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      const sbxSvc = new SandboxesService(sbxPrisma, enc, auditMock);
+      await expect(
+        sbxSvc.create(
+          {
+            name: 'SBX',
+            orgId: '00DNEW0000001AAA',
+            instanceUrl: 'https://test.sandbox.my.salesforce.com',
+            loginUrl: 'https://test.sandbox.my.salesforce.com',
+            collegeId: 'deleted-col',
+            oauthClientId: 'cid',
+            oauthClientSecret: 'sec',
+            callbackUrl: 'http://localhost:4000/api/auth/salesforce/callback',
+          },
+          'admin-1',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      // Verify transactional FOR UPDATE lock executes atomically on remove
+      const execRaw = vi.fn().mockResolvedValue(1);
+      const lockedColPrisma: any = {
+        $transaction: vi.fn(async (cb: any) =>
+          cb({
+            $executeRawUnsafe: execRaw,
+            college: { findFirst: vi.fn().mockResolvedValue({ id: 'col-1' }), update: vi.fn().mockResolvedValue({}) },
+            course: { findMany: vi.fn().mockResolvedValue([]) },
+            batch: { findMany: vi.fn().mockResolvedValue([]) },
+            trainer: { findMany: vi.fn().mockResolvedValue([]) },
+            coordinator: { findMany: vi.fn().mockResolvedValue([]) },
+            salesforceOrg: { findMany: vi.fn().mockResolvedValue([]) },
+            student: { findMany: vi.fn().mockResolvedValue([]) },
+          }),
+        ),
+      };
+      const lockedColSvc = new CollegesService(lockedColPrisma, auditMock);
+      await expect(lockedColSvc.remove('col-1', 'admin-1')).resolves.toEqual({ ok: true });
+      expect(execRaw).toHaveBeenCalledWith('SELECT id FROM "colleges" WHERE id = $1 FOR UPDATE', 'col-1');
+    });
+  });
+
+  describe('Comprehensive Form & DTO Field-Level Validation', () => {
+    const auditMock = { logAction: vi.fn().mockResolvedValue({}) } as any;
+
+    it('validates format rules (phone, HTTPS URL, Salesforce Org/User ID, codes) and builds structured fieldErrors map', () => {
+      expect(isValidPhoneNumber('+91 9876543210')).toBe(true);
+      expect(isValidPhoneNumber('123')).toBe(false);
+      expect(isValidPhoneNumber('abc-phone')).toBe(false);
+
+      expect(isValidUrlValue('https://example.sandbox.my.salesforce.com', true)).toBe(true);
+      expect(isValidUrlValue('http://example.sandbox.my.salesforce.com', true)).toBe(false);
+      expect(isValidUrlValue('http://localhost:4000/api/auth/salesforce/callback', false)).toBe(true);
+
+      expect(SF_ORG_ID_REGEX.test('00DO100000SlVORAAA')).toBe(true);
+      expect(SF_ORG_ID_REGEX.test('0051U000002XNmxQAG')).toBe(false);
+      expect(SF_USER_ID_REGEX.test('0051U000002XNmxQAG')).toBe(true);
+      expect(CODE_REGEX.test('COEP001')).toBe(true);
+      expect(CODE_REGEX.test('invalid code!')).toBe(false);
+
+      const badReq = flattenValidationErrors([
+        { property: 'email', constraints: { isEmail: 'Please enter a valid email address.' } },
+        { property: 'code', constraints: { isValidCode: 'College Code must be alphanumeric.' } },
+      ] as any);
+      expect(badReq.getResponse()).toMatchObject({
+        statusCode: 400,
+        error: 'VALIDATION_ERROR',
+        fieldErrors: {
+          email: 'Please enter a valid email address.',
+          code: 'College Code must be alphanumeric.',
+        },
+      });
+    });
+
+    it('returns field-specific duplicate errors on College/Student create & update and allows unchanged values', async () => {
+      const colPrisma: any = {
+        college: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'col-existing', code: 'COEP001', email: 'other@coep.edu' }),
+          update: vi.fn().mockResolvedValue({ id: 'col-1', status: 'ACTIVE' }),
+        },
+      };
+      const colSvc = new CollegesService(colPrisma, auditMock);
+      let colDupErr: any;
+      try {
+        await colSvc.create(
+          {
+            name: 'COEP',
+            code: 'coep001',
+            email: 'new@coep.edu',
+            contactNumber: '+91 9876543210',
+            address: 'Pune',
+            coordinatorName: 'Rahul Sharma',
+          },
+          'admin-1',
+        );
+      } catch (e) {
+        colDupErr = e;
+      }
+      expect(colDupErr.getResponse()).toMatchObject({
+        statusCode: 409,
+        error: 'DUPLICATE_RECORD',
+        field: 'code',
+        fieldErrors: { code: 'This College Code already exists.' },
+      });
+
+      // Unchanged values on update (no other row matches `id: { not: 'col-1' }`) succeed
+      colPrisma.college.findFirst
+        .mockResolvedValueOnce({ id: 'col-1', code: 'COEP001', email: 'info@coep.edu' })
+        .mockResolvedValueOnce(null);
+      await expect(colSvc.update('col-1', { code: 'COEP001', email: 'info@coep.edu' }, 'admin-1')).resolves.toBeTruthy();
+
+      const stuPrisma: any = {
+        student: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'stu-1', studentId: 'STU1001', email: 'a@b.com', salesforceUsername: 'x@y.com' }),
+        },
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
+      };
+      const stuSvc = new StudentsService(stuPrisma, auditMock, { create: vi.fn().mockResolvedValue({}) } as any);
+      let stuDupErr: any;
+      try {
+        await stuSvc.create(
+          {
+            studentId: 'stu1001',
+            fullName: 'Rahul Sharma',
+            email: 'rahul@example.com',
+            mobileNumber: '+91 9876543210',
+            collegeId: 'col-1',
+            batchId: 'bat-1',
+            salesforceUsername: 'rahul@sbx.com',
+          },
+          'admin-1',
+        );
+      } catch (e) {
+        stuDupErr = e;
+      }
+      expect(stuDupErr.getResponse()).toMatchObject({
+        statusCode: 409,
+        error: 'DUPLICATE_RECORD',
+        field: 'studentId',
+        fieldErrors: { studentId: 'This Student ID already exists.' },
+      });
+
+      // P2002 race condition mapped cleanly to fieldErrors in AllExceptionsFilter
+      const filter = new AllExceptionsFilter();
+      const jsonFn = vi.fn();
+      const statusFn = vi.fn().mockReturnValue({ json: jsonFn });
+      filter.catch(Object.assign(new Error('Unique constraint'), { code: 'P2002', meta: { target: ['email'] } }), {
+        switchToHttp: () => ({
+          getResponse: () => ({ status: statusFn }),
+          getRequest: () => ({ method: 'POST', url: '/api/students' }),
+        }),
+      } as any);
+      expect(statusFn).toHaveBeenCalledWith(409);
+      expect(jsonFn.mock.calls[0][0]).toMatchObject({
+        error: 'DUPLICATE_RECORD',
+        field: 'email',
+        fieldErrors: { email: 'A record with the same unique identifier already exists.' },
+      });
+    });
+  });
+
+  describe('Trainer & Coordinator Password Hashing, Auth Login, Reset & RBAC Scoping', () => {
+    const configMock = { get: () => undefined } as any;
+    const enc = new EncryptionService({ get: () => undefined } as any);
+    const sfOAuthMock = {} as any;
+
+    it('enforces password complexity rules on Trainer and Coordinator accounts', () => {
+      expect(isComplexPasswordValue('short1!')).toBe(false);
+      expect(isComplexPasswordValue('alllowercase1!')).toBe(false);
+      expect(isComplexPasswordValue('NoNumberPass!')).toBe(false);
+      expect(isComplexPasswordValue('NoSpecial123')).toBe(false);
+      expect(isComplexPasswordValue(' Trainer@123 ')).toBe(false);
+      expect(isComplexPasswordValue('Trainer@123')).toBe(true);
+      expect(isComplexPasswordValue('Coord#2026Pass')).toBe(true);
+    });
+
+    it('creates Trainer with bcrypt hashed password, omits passwordHash in response, and never logs raw password', async () => {
+      const logAction = vi.fn().mockResolvedValue({});
+      const createdUsers: any[] = [];
+      const createdTrainers: any[] = [];
+      const trainerPrisma: any = {
+        trainer: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({
+              id: 'trn-1',
+              trainerId: 'TRN001',
+              userId: 'usr-1',
+              fullName: 'Arjun Mehta',
+              email: 'arjun@example.com',
+              mobileNumber: '+91 9876543210',
+              salesforceProductionUsername: 'arjun@cloudcentric.prod',
+              status: 'ACTIVE',
+              college: { id: 'col-1', name: 'COEP', code: 'COEP' },
+              user: { id: 'usr-1', isActive: true, lastLoginAt: null },
+              batches: [],
+              students: [],
+            }),
+        },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'role-trn', code: 'TRAINER' }) },
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
+        college: { findFirst: vi.fn().mockResolvedValue({ id: 'col-1' }) },
+        $transaction: vi.fn(async (cb: any) =>
+          cb({
+            user: {
+              create: vi.fn(async ({ data }: any) => {
+                createdUsers.push(data);
+                return { id: 'usr-1', ...data };
+              }),
+            },
+            trainer: {
+              create: vi.fn(async ({ data }: any) => {
+                createdTrainers.push(data);
+                return { id: 'trn-1', ...data };
+              }),
+            },
+          }),
+        ),
+      };
+
+      const svc = new TrainersService(trainerPrisma, { logAction } as any);
+      const res: any = await svc.create(
+        {
+          trainerId: 'TRN001',
+          fullName: 'Arjun Mehta',
+          email: 'arjun@example.com',
+          mobileNumber: '+91 9876543210',
+          salesforceProductionUsername: 'arjun@cloudcentric.prod',
+          password: 'Trainer@1234',
+          confirmPassword: 'Trainer@1234',
+          collegeId: 'col-1',
+        },
+        'admin-1',
+      );
+
+      expect(createdUsers[0].passwordHash).toBeTruthy();
+      expect(createdUsers[0].passwordHash).not.toBe('Trainer@1234');
+      expect(await bcrypt.compare('Trainer@1234', createdUsers[0].passwordHash)).toBe(true);
+      expect(res.user?.passwordHash).toBeUndefined();
+      expect(JSON.stringify(logAction.mock.calls)).not.toContain('Trainer@1234');
+    });
+
+    it('creates Coordinator with bcrypt hashed password and revokes sessions on resetPassword', async () => {
+      const logAction = vi.fn().mockResolvedValue({});
+      const createdUsers: any[] = [];
+      const updatedPasswords: any[] = [];
+      const revokedSessions: any[] = [];
+      const coordPrisma: any = {
+        coordinator: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({
+              id: 'crd-1',
+              coordinatorCode: 'CRD001',
+              userId: 'usr-crd-1',
+              fullName: 'Sneha Kulkarni',
+              email: 'sneha@coep.edu',
+              mobileNumber: '+91 9823012345',
+              salesforceProductionUsername: 'sneha@cloudcentric.prod',
+              collegeId: 'col-1',
+              status: 'ACTIVE',
+              user: { id: 'usr-crd-1', isActive: true, lastLoginAt: null },
+              college: { id: 'col-1', name: 'COEP', code: 'COEP', batches: [], students: [] },
+            })
+            .mockResolvedValueOnce({
+              id: 'crd-1',
+              coordinatorCode: 'CRD001',
+              userId: 'usr-crd-1',
+              collegeId: 'col-1',
+            }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        college: { findFirst: vi.fn().mockResolvedValue({ id: 'col-1' }) },
+        role: { findUnique: vi.fn().mockResolvedValue({ id: 'role-crd', code: 'COLLEGE_COORDINATOR' }) },
+        user: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          update: vi.fn(({ data }: any) => {
+            updatedPasswords.push(data);
+            return Promise.resolve({});
+          }),
+        },
+        studentSession: {
+          updateMany: vi.fn((args: any) => {
+            revokedSessions.push(args);
+            return Promise.resolve({ count: 1 });
+          }),
+        },
+        $transaction: vi.fn(async (arg: any) => {
+          if (Array.isArray(arg)) return Promise.all(arg);
+          return arg({
+            user: {
+              create: vi.fn(async ({ data }: any) => {
+                createdUsers.push(data);
+                return { id: 'usr-crd-1', ...data };
+              }),
+            },
+            coordinator: {
+              create: vi.fn(async ({ data }: any) => ({ id: 'crd-1', ...data })),
+            },
+          });
+        }),
+      };
+
+      const svc = new CoordinatorsService(coordPrisma, { logAction } as any);
+      const created: any = await svc.create(
+        {
+          coordinatorCode: 'CRD001',
+          fullName: 'Sneha Kulkarni',
+          email: 'sneha@coep.edu',
+          mobileNumber: '+91 9823012345',
+          salesforceProductionUsername: 'sneha@cloudcentric.prod',
+          password: 'Coord@1234',
+          confirmPassword: 'Coord@1234',
+          collegeId: 'col-1',
+        },
+        'admin-1',
+      );
+      expect(await bcrypt.compare('Coord@1234', createdUsers[0].passwordHash)).toBe(true);
+      expect(created.user?.passwordHash).toBeUndefined();
+
+      await svc.resetPassword('crd-1', 'CoordNew@5678', 'CoordNew@5678', 'admin-1');
+      expect(await bcrypt.compare('CoordNew@5678', updatedPasswords[0].passwordHash)).toBe(true);
+      expect(revokedSessions[0].where.userId).toBe('usr-crd-1');
+      expect(JSON.stringify(logAction.mock.calls)).not.toContain('CoordNew@5678');
+    });
+
+    it('authenticates Trainer and Coordinator with Salesforce Production Username + Portal Password and enforces active status', async () => {
+      const trHash = await bcrypt.hash('Trainer@1234', 10);
+      const crdHash = await bcrypt.hash('Coord@1234', 10);
+      const logLogin = vi.fn().mockResolvedValue({});
+      const logAction = vi.fn().mockResolvedValue({});
+      const sessions: any[] = [];
+
+      const prismaMock: any = {
+        systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+        trainer: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'trn-1',
+            userId: 'usr-trn-1',
+            email: 'arjun@ccc.com',
+            fullName: 'Arjun Mehta',
+            collegeId: 'col-1',
+            status: 'ACTIVE',
+            salesforceProductionUsername: 'arjun@cloudcentric.prod',
+            college: { id: 'col-1', status: 'ACTIVE' },
+            batches: [{ id: 'bat-1', college: { status: 'ACTIVE' } }],
+            user: {
+              id: 'usr-trn-1',
+              isActive: true,
+              deletedAt: null,
+              passwordHash: trHash,
+              role: { code: 'TRAINER' },
+            },
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        coordinator: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'crd-1',
+            userId: 'usr-crd-1',
+            email: 'sneha@coep.edu',
+            fullName: 'Sneha Kulkarni',
+            collegeId: 'col-1',
+            status: 'ACTIVE',
+            salesforceProductionUsername: 'sneha@cloudcentric.prod',
+            college: { id: 'col-1', status: 'ACTIVE' },
+            user: {
+              id: 'usr-crd-1',
+              isActive: true,
+              deletedAt: null,
+              passwordHash: crdHash,
+              role: { code: 'COLLEGE_COORDINATOR' },
+            },
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        user: { update: vi.fn().mockResolvedValue({}) },
+        studentSession: {
+          create: vi.fn(async ({ data }: any) => {
+            sessions.push(data);
+            return data;
+          }),
+        },
+        $transaction: vi.fn(async (cb: any) =>
+          cb({
+            user: prismaMock.user,
+            trainer: prismaMock.trainer,
+            coordinator: prismaMock.coordinator,
+          }),
+        ),
+      };
+
+      const authSvc = new AuthService(prismaMock, configMock, enc, { logLogin, logAction } as any, sfOAuthMock);
+
+      const trRes = await authSvc.loginTrainerWithPassword('ARJUN@cloudcentric.prod', 'Trainer@1234');
+      expect(trRes.user.roleCode).toBe('TRAINER');
+      expect(sessions[0].roleCode).toBe('TRAINER');
+
+      await expect(authSvc.loginTrainerWithPassword('arjun@cloudcentric.prod', 'WrongPass@1')).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      const crdRes = await authSvc.loginCoordinatorWithPassword('sneha@cloudcentric.prod', 'Coord@1234');
+      expect(crdRes.user.roleCode).toBe('COLLEGE_COORDINATOR');
+      expect(sessions[1].roleCode).toBe('COLLEGE_COORDINATOR');
+
+      // Inactive trainer is rejected
+      prismaMock.trainer.findFirst.mockResolvedValueOnce({
+        id: 'trn-2',
+        userId: 'usr-trn-2',
+        email: 'inactive@ccc.com',
+        fullName: 'Inactive Trainer',
+        collegeId: 'col-1',
+        status: 'INACTIVE',
+        salesforceProductionUsername: 'inactive@cloudcentric.prod',
+        college: { id: 'col-1', status: 'ACTIVE' },
+        batches: [],
+        user: {
+          id: 'usr-trn-2',
+          isActive: false,
+          deletedAt: null,
+          passwordHash: trHash,
+          role: { code: 'TRAINER' },
+        },
+      });
+      await expect(authSvc.loginTrainerWithPassword('inactive@cloudcentric.prod', 'Trainer@1234')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(JSON.stringify(logLogin.mock.calls)).not.toContain('Trainer@1234');
+      expect(JSON.stringify(logLogin.mock.calls)).not.toContain('Coord@1234');
+    });
+
+    it('enforces backend scoping for Trainer and Coordinator on Students and Courses endpoints', async () => {
+      const studentsSvcMock: any = {
+        list: vi.fn().mockResolvedValue({ items: [] }),
+        findOne: vi.fn().mockResolvedValue({
+          id: 'stu-other',
+          collegeId: 'col-other',
+          trainerId: 'trn-other',
+          batch: { trainerId: 'trn-other' },
+        }),
+      };
+      const stuCtrl = new StudentsController(studentsSvcMock);
+      await expect(
+        stuCtrl.findOne({ roleCode: 'TRAINER', trainerId: 'trn-1' } as any, 'stu-other'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        stuCtrl.findOne({ roleCode: 'COLLEGE_COORDINATOR', collegeId: 'col-1' } as any, 'stu-other'),
+      ).rejects.toThrow(ForbiddenException);
+
+      const coursesSvcMock: any = {
+        list: vi.fn().mockResolvedValue([]),
+        listForTrainer: vi.fn().mockResolvedValue([]),
+      };
+      const coursesCtrl = new CoursesController(coursesSvcMock);
+      await coursesCtrl.list({ roleCode: 'TRAINER', trainerId: 'trn-1', collegeId: 'col-1' } as any, 'col-other');
+      expect(coursesSvcMock.listForTrainer).toHaveBeenCalledWith('trn-1', 'col-1');
+
+      await coursesCtrl.list({ roleCode: 'COLLEGE_COORDINATOR', collegeId: 'col-1' } as any, 'col-other');
+      expect(coursesSvcMock.list).toHaveBeenCalledWith('col-1');
+    });
+
+    it('allows LAN IPv4 dev origins in non-production CORS and rejects untrusted origins', () => {
+      const allowed = ['http://localhost:5173'];
+      expect(isAllowedOrigin('http://192.168.1.18:5173', allowed, false)).toBe(true);
+      expect(isAllowedOrigin('http://10.0.0.25:5173', allowed, false)).toBe(true);
+      expect(isAllowedOrigin('http://172.16.0.5:5173', allowed, false)).toBe(true);
+      expect(isAllowedOrigin('https://evil.example.com', allowed, false)).toBe(false);
+      expect(isAllowedOrigin('http://192.168.1.18:5173', allowed, true)).toBe(false);
+    });
+
+    it('issues single-use encrypted OAuth handoff tokens for cross-host LAN redirects and rejects replay or origin mismatch', async () => {
+      const prismaHandoff: any = {
+        studentSession: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'sess-1',
+            revokedAt: null,
+            expiresAt: new Date(Date.now() + 3600_000),
+          }),
+        },
+      };
+      const authHandoffSvc = new AuthService(
+        prismaHandoff,
+        { get: () => undefined } as any,
+        new EncryptionService({ get: () => undefined } as any),
+        { logLogin: vi.fn(), logAction: vi.fn() } as any,
+        {} as any,
+      );
+
+      const handoff = authHandoffSvc.createOAuthHandoffToken({
+        sessionId: 'sess-1',
+        rawToken: 'raw_session_tok_123',
+        csrfToken: 'csrf_tok_123',
+        expiresAt: new Date(Date.now() + 3600_000),
+        targetOrigin: 'http://192.168.1.18:5173',
+      });
+
+      // Mismatched origin is rejected before consuming nonce
+      await expect(
+        authHandoffSvc.consumeOAuthHandoffToken(handoff, 'http://evil.example.com'),
+      ).rejects.toThrow(ForbiddenException);
+
+      // Matching LAN origin succeeds once
+      const consumed = await authHandoffSvc.consumeOAuthHandoffToken(handoff, 'http://192.168.1.18:5173');
+      expect(consumed.rawToken).toBe('raw_session_tok_123');
+      expect(consumed.csrfToken).toBe('csrf_tok_123');
+
+      // Replay attempt is rejected
+      await expect(
+        authHandoffSvc.consumeOAuthHandoffToken(handoff, 'http://192.168.1.18:5173'),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

@@ -7,12 +7,13 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import { Badge } from '../../components/common/Badge.jsx';
 import { postmanService, sandboxesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useConfirm } from '../../context/ConfirmContext.jsx';
+import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
+import { validators } from '../../utils/formValidators.js';
 import { btnClass, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
 export default function PostmanCollectionsPage() {
   const showToast = useToast();
-  const confirm = useConfirm();
+  const guardedDelete = useGuardedDelete();
 
   const [collections, setCollections] = useState([]);
   const [sandboxes, setSandboxes] = useState([]);
@@ -40,22 +41,15 @@ export default function PostmanCollectionsPage() {
     load();
   }, [load]);
 
-  const handleDelete = async (col) => {
-    const ok = await confirm({
+  const handleDelete = (col) =>
+    guardedDelete({
       title: 'Delete Postman collection?',
-      message: `Remove "${col.name}" and all its version history?`,
+      message: `Remove "${col.name}" and its saved endpoint snapshots?`,
       confirmLabel: 'Delete Collection',
-      danger: true,
+      successMessage: 'Collection removed.',
+      onConfirmDelete: () => postmanService.remove(col.id),
+      onSuccess: load,
     });
-    if (!ok) return;
-    try {
-      await postmanService.remove(col.id);
-      showToast('Collection removed.');
-      load();
-    } catch (e) {
-      showToast(e.message, 'error');
-    }
-  };
 
   return (
     <>
@@ -176,8 +170,11 @@ export default function PostmanCollectionsPage() {
               label: 'Target Salesforce Org / Sandbox',
               type: 'select',
               required: true,
+              requiredMessage: 'Please select a Target Salesforce Org / Sandbox.',
               full: true,
-              options: sandboxes.map((s) => ({ value: s.id, label: `${s.name} (${s.orgId})` })),
+              options: sandboxes.length
+                ? sandboxes.map((s) => ({ value: s.id, label: `${s.name} (${s.orgId})` }))
+                : [{ value: '', label: 'No Salesforce orgs available' }],
             },
             {
               name: 'file',
@@ -185,9 +182,12 @@ export default function PostmanCollectionsPage() {
               type: 'file',
               accept: '.json,application/json',
               required: true,
+              requiredMessage: 'Please select a Postman Collection JSON file.',
+              hint: 'Upload Postman v2.0 or v2.1 collection (.json)',
+              validate: validators.fileExtensions(['.json']),
               full: true,
             },
-            { name: 'notes', label: 'Version Notes', full: true },
+            { name: 'notes', label: 'Version Notes', placeholder: 'Optional changelog notes', full: true },
           ]}
           onSubmit={async (v) => {
             try {
@@ -199,7 +199,7 @@ export default function PostmanCollectionsPage() {
               showToast('Postman collection imported successfully.');
               load();
             } catch (e) {
-              return e.message;
+              return e;
             }
           }}
           onClose={() => setImportOpen(false)}
