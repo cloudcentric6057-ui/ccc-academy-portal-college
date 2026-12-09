@@ -821,6 +821,229 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
         globalThis.fetch = origFetch;
       }
     });
+
+    it('computes accurate per-object counts across Fields, Record Types, Apex Classes, Triggers, Flows, and Validation Rules and filters each module by object', async () => {
+      const enc = new EncryptionService({ get: () => undefined } as any);
+      const prismaMock: any = {
+        salesforceOAuthConnection: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'conn-cnt',
+            isRevoked: false,
+            instanceUrl: 'https://sbx.sandbox.my.salesforce.com',
+            accessTokenEnc: enc.encrypt('tok-cnt'),
+            salesforceOrg: {
+              id: 'org-cnt',
+              name: 'Sandbox Counts',
+              orgKind: 'SANDBOX',
+              orgId: '00DSBX000000001AAA',
+              instanceUrl: 'https://sbx.sandbox.my.salesforce.com',
+              configuration: { apiVersion: 'v66.0' },
+              apiConfig: {},
+            },
+          }),
+        },
+        sandboxMetadataCache: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockResolvedValue({}) },
+        salesforceApiLog: { create: vi.fn().mockResolvedValue({}) },
+      };
+
+      const sfApi = new SalesforceApiService(prismaMock, enc, {} as any);
+      const origFetch = globalThis.fetch;
+
+      const userCtx = {
+        userId: 'u-cnt',
+        roleCode: 'STUDENT',
+        assignedSandboxId: 'org-cnt',
+        verifiedOrgId: '00DSBX000000001AAA',
+      } as any;
+
+      try {
+        globalThis.fetch = vi.fn(async (rawUrl: any) => {
+          const url = decodeURIComponent(String(rawUrl)).replace(/\+/g, ' ');
+          if (url.includes('FROM EntityDefinition WHERE QualifiedApiName')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 1,
+                done: true,
+                records: [{ QualifiedApiName: 'Student__c', DurableId: '01IPl00000Mn4H7', KeyPrefix: 'a1p' }],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM EntityDefinition')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 2,
+                done: true,
+                records: [
+                  { QualifiedApiName: 'Student__c', DurableId: '01IPl00000Mn4H7' },
+                  { QualifiedApiName: 'Account', DurableId: 'Account' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM RecordType')) {
+            if (url.includes("SobjectType='Student__c'")) {
+              return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                  totalSize: 2,
+                  done: true,
+                  records: [
+                    { Id: '012a', Name: 'Full Time', SobjectType: 'Student__c', IsActive: true },
+                    { Id: '012b', Name: 'Part Time', SobjectType: 'Student__c', IsActive: true },
+                  ],
+                }),
+              } as any;
+            }
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 3,
+                done: true,
+                records: [
+                  { Id: '012a', Name: 'Full Time', SobjectType: 'Student__c', IsActive: true },
+                  { Id: '012b', Name: 'Part Time', SobjectType: 'Student__c', IsActive: true },
+                  { Id: '012c', Name: 'Customer', SobjectType: 'Account', IsActive: true },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM ApexClass')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 2,
+                done: true,
+                records: [
+                  {
+                    Id: '01pa',
+                    Name: 'StudentService',
+                    Body: 'public class StudentService { List<Student__c> listStu = [SELECT Id FROM Student__c]; }',
+                  },
+                  {
+                    Id: '01pb',
+                    Name: 'ContactHelper',
+                    Body: 'public class ContactHelper { public void run(Contact c) { /* Student__c comment ignored */ } }',
+                  },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM ApexTrigger')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 2,
+                done: true,
+                records: [
+                  { Id: '01qa', Name: 'StudentTrigger', TableEnumOrId: '01IPl00000Mn4H7' },
+                  { Id: '01qb', Name: 'AccountTrigger', TableEnumOrId: 'Account' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM FlowDefinitionView')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 2,
+                done: true,
+                records: [
+                  { Id: '301a', ApiName: 'Student_Enroll_Flow', TriggerObjectOrEventId: '01IPl00000Mn4H7' },
+                  { Id: '301b', ApiName: 'Account_Sync_Flow', TriggerObjectOrEventId: 'Account' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('FROM ValidationRule')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                totalSize: 2,
+                done: true,
+                records: [
+                  { Id: '03da', ValidationName: 'Require_Student_Email', EntityDefinitionId: '01IPl00000Mn4H7' },
+                  { Id: '03db', ValidationName: 'Require_Account_Name', EntityDefinitionId: 'Account' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('/sobjects/Student__c/describe/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                name: 'Student__c',
+                label: 'Student',
+                custom: true,
+                fields: [{ name: 'Id' }, { name: 'Name' }, { name: 'Email__c' }],
+                recordTypeInfos: [],
+                childRelationships: [],
+              }),
+            } as any;
+          }
+          if (url.includes('/sobjects/Account/describe/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                name: 'Account',
+                label: 'Account',
+                custom: false,
+                fields: [{ name: 'Id' }, { name: 'Name' }],
+                recordTypeInfos: [],
+                childRelationships: [],
+              }),
+            } as any;
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        }) as any;
+
+        const countsRes = await sfApi.getObjectsCounts(userCtx, ['Student__c', 'Account']);
+        expect(countsRes.counts['Student__c']).toEqual({
+          fieldsCount: 3,
+          recordTypesCount: 2,
+          apexClassesCount: 1,
+          apexTriggersCount: 1,
+          flowsCount: 1,
+          validationRulesCount: 1,
+        });
+        expect(countsRes.counts['Account']).toEqual({
+          fieldsCount: 2,
+          recordTypesCount: 1,
+          apexClassesCount: 0,
+          apexTriggersCount: 1,
+          flowsCount: 1,
+          validationRulesCount: 1,
+        });
+
+        const stuApex = await sfApi.getApexClasses(userCtx, false, undefined, 'Student__c');
+        expect(stuApex.records.map((r: any) => r.Name)).toEqual(['StudentService']);
+
+        const stuTrigs = await sfApi.getApexTriggers(userCtx, false, undefined, 'Student__c');
+        expect(stuTrigs.records.map((r: any) => r.Name)).toEqual(['StudentTrigger']);
+
+        const stuFlows = await sfApi.getFlows(userCtx, false, undefined, 'Student__c');
+        expect(stuFlows.records.map((r: any) => r.ApiName)).toEqual(['Student_Enroll_Flow']);
+
+        const stuVals = await sfApi.getValidationRules(userCtx, false, undefined, 'Student__c');
+        expect(stuVals.records.map((r: any) => r.ValidationName)).toEqual(['Require_Student_Email']);
+
+        const stuRts = await sfApi.getRecordTypes(userCtx, 'Student__c');
+        expect(stuRts.records).toHaveLength(2);
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
   });
 
   describe('SandboxesService (Test Connection Statuses)', () => {
@@ -1912,6 +2135,64 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       await expect(
         authHandoffSvc.consumeOAuthHandoffToken(handoff, 'http://192.168.1.18:5173'),
       ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('updates and returns trailblazerUsername in user profile with validation and audit logging', async () => {
+      const logAction = vi.fn().mockResolvedValue({});
+      const prismaMock: any = {
+        user: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'usr-stu-1',
+            isActive: true,
+            deletedAt: null,
+            role: { code: 'STUDENT' },
+          }),
+          update: vi.fn().mockResolvedValue({ id: 'usr-stu-1', trailblazerUsername: 'aaravsharma708' }),
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'usr-stu-1',
+            email: 'aarav@srmist.edu.in',
+            fullName: 'Aarav Sharma',
+            passwordHash: 'hashed',
+            salesforceUserId: null,
+            salesforceUsername: 'aarav.sharma@cc-practice.org',
+            trailblazerUsername: 'aaravsharma708',
+            lastLoginAt: null,
+            role: { code: 'STUDENT', name: 'Student', permissions: [] },
+            studentProfile: null,
+            trainerProfile: null,
+            coordinatorProfile: null,
+          }),
+        },
+      };
+
+      const authSvc = new AuthService(
+        prismaMock,
+        { get: () => undefined } as any,
+        new EncryptionService({ get: () => undefined } as any),
+        { logLogin: vi.fn(), logAction } as any,
+        {} as any,
+      );
+
+      await expect(
+        authSvc.updateOwnTrailblazerUsername('usr-stu-1', 'https://trailblazer.me/id/aarav'),
+      ).rejects.toThrow();
+
+      const res = await authSvc.updateOwnTrailblazerUsername('usr-stu-1', '  aaravsharma708  ');
+      expect(res).toEqual({ ok: true, trailblazerUsername: 'aaravsharma708' });
+      expect(prismaMock.user.update).toHaveBeenCalledWith({
+        where: { id: 'usr-stu-1' },
+        data: { trailblazerUsername: 'aaravsharma708' },
+      });
+      expect(logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr-stu-1',
+          action: 'TRAILHEAD_USERNAME_UPDATED',
+          metadata: { role: 'STUDENT', trailblazerUsername: 'aaravsharma708' },
+        }),
+      );
+
+      const profile = await authSvc.getSessionProfile('usr-stu-1');
+      expect(profile?.trailblazerUsername).toBe('aaravsharma708');
     });
   });
 });

@@ -650,6 +650,40 @@ export class AuthService {
     return { ok: true, passwordUpdatedAt: now };
   }
 
+  async updateOwnTrailblazerUsername(
+    userId: string,
+    trailblazerUsername: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      include: { role: true },
+    });
+    if (!user) throw new UnauthorizedException('User account not found or deactivated.');
+
+    const clean = String(trailblazerUsername || '').trim();
+    if (!/^[A-Za-z0-9._-]{2,80}$/.test(clean)) {
+      throwFieldError(
+        'trailblazerUsername',
+        'Enter only the handle after trailblazer/ (2–80 letters, numbers, dots, hyphens, or underscores).',
+      );
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { trailblazerUsername: clean },
+    });
+
+    await this.auditLogs.logAction({
+      userId,
+      action: 'TRAILHEAD_USERNAME_UPDATED',
+      metadata: { role: user.role.code, trailblazerUsername: clean },
+      ...meta,
+    });
+
+    return { ok: true, trailblazerUsername: clean };
+  }
+
   /**
    * Verifies & connects the currently signed-in student's assigned Sandbox via Connected App OAuth
    * (`client_credentials`), strictly confirming both Organization ID and that Salesforce userinfo
@@ -1611,6 +1645,7 @@ export class AuthService {
         passwordHash: true,
         salesforceUserId: true,
         salesforceUsername: true,
+        trailblazerUsername: true,
         lastLoginAt: true,
         role: {
           select: {

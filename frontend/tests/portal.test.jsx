@@ -20,6 +20,7 @@ import { useGuardedDelete } from '../src/hooks/useGuardedDelete.js';
 import FormModal from '../src/components/common/FormModal.jsx';
 import TrainersPage from '../src/pages/admin/TrainersPage.jsx';
 import CoordinatorsPage from '../src/pages/admin/CoordinatorsPage.jsx';
+import ProfilePage from '../src/pages/shared/ProfilePage.jsx';
 import { validators } from '../src/utils/formValidators.js';
 import { salesforceService, dashboardService } from '../src/services/portal.service.js';
 
@@ -44,6 +45,8 @@ const mockInitiateCoordinatorLogin = vi.fn();
 const mockCollegesOptions = vi.fn();
 const mockTrainersCreate = vi.fn();
 const mockCoordinatorsCreate = vi.fn();
+const mockUpdateTrailhead = vi.fn();
+const mockObjectCounts = vi.fn();
 
 vi.mock('../src/contexts/AuthContext.jsx', async (importOriginal) => {
   const actual = await importOriginal();
@@ -66,6 +69,7 @@ vi.mock('../src/services/portal.service.js', () => ({
     initiateTrainerLogin: (...args) => mockInitiateTrainerLogin(...args),
     initiateCoordinatorLogin: (...args) => mockInitiateCoordinatorLogin(...args),
     initiateStaffLogin: vi.fn(),
+    updateTrailhead: (...args) => mockUpdateTrailhead(...args),
     me: vi.fn(),
   },
   collegesService: {
@@ -108,6 +112,7 @@ vi.mock('../src/services/portal.service.js', () => ({
     }),
   },
   salesforceService: {
+    objectCounts: (...args) => mockObjectCounts(...args),
     listObjects: vi.fn().mockResolvedValue({
       sandbox: { id: 'sbx-1', name: 'Student Developer Sandbox', orgId: '00DO100000SlSYfMAN' },
       source: 'LIVE',
@@ -194,6 +199,14 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     mockCollegesOptions.mockReset();
     mockTrainersCreate.mockReset();
     mockCoordinatorsCreate.mockReset();
+    mockUpdateTrailhead.mockReset();
+    mockObjectCounts.mockReset();
+    mockObjectCounts.mockResolvedValue({
+      sandbox: { id: 'sbx-1', name: 'Student Developer Sandbox', orgId: '00DO100000SlSYfMAN' },
+      source: 'CACHE',
+      counts: {},
+    });
+    mockAuthState.refreshUser.mockReset();
   });
 
   afterEach(async () => {
@@ -212,7 +225,7 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(ROLE_LABELS.COLLEGE_COORDINATOR).toBe('Coordinator');
   });
 
-  it('renders 4 separate role Login interfaces and routes Trainer / Coordinator OAuth cleanly', async () => {
+  it('renders redesigned 3-tab LoginPage (Admin, College Manager, Student), validates inputs, and preserves OAuth PKCE flows', async () => {
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={['/login']}>
@@ -221,13 +234,16 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       );
     });
 
-    expect(container.textContent).toContain('Student');
-    expect(container.textContent).toContain('Trainer');
-    expect(container.textContent).toContain('Coordinator');
-    expect(container.textContent).toContain('Admin');
+    const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
+    expect(tabs).toEqual(['Admin', 'College Manager', 'Student']);
 
+    expect(container.textContent).toContain('Everything you need to learn, guide and grow.');
+    expect(container.textContent).toContain('Welcome back');
     expect(container.textContent).toContain('Email or Username');
     expect(container.textContent).toContain('Password');
+    expect(container.textContent).toContain('Keep me signed in');
+    expect(container.textContent).toContain('Forgot password?');
+    expect(container.textContent).toContain('Connect via Assigned Sandbox (OAuth PKCE)');
 
     const form = container.querySelector('form');
     await act(async () => {
@@ -236,11 +252,52 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).toContain('Enter your Email or Username and Portal Password.');
     expect(mockInitiateStudentLogin).not.toHaveBeenCalled();
 
+    // Test Student OAuth PKCE initiation
+    const setInput = (id, val) => {
+      const el = container.querySelector(`#${id}`);
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    mockInitiateStudentLogin.mockResolvedValueOnce({ authorizationUrl: 'https://test.salesforce.com/oauth2/authorize' });
+    await act(async () => {
+      setInput('student-identifier', 'pradip@cloudcentric.in.coep2');
+    });
+    const oauthBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Connect via Assigned Sandbox (OAuth PKCE)'),
+    );
+    await act(async () => {
+      oauthBtn.click();
+    });
+    expect(mockInitiateStudentLogin).toHaveBeenCalledWith('pradip@cloudcentric.in.coep2');
+
+    // Switch to Admin tab and verify email format validation + Show/Hide + Forgot password
+    const adminTab = Array.from(container.querySelectorAll('[role="tab"]')).find((t) => t.textContent === 'Admin');
+    await act(async () => {
+      adminTab.click();
+    });
+    expect(container.textContent).toContain('Sign in as Admin');
+    await act(async () => {
+      setInput('admin-email', 'not-an-email');
+      setInput('admin-password', 'Secret@123');
+    });
+    await act(async () => {
+      container.querySelector('#login-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('Please enter a valid email address.');
+
+    const forgotBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Forgot password?');
+    await act(async () => {
+      forgotBtn.click();
+    });
+    expect(container.textContent).toContain('Administrator password resets are handled by your Super Admin');
+
     await act(async () => {
       root.unmount();
     });
     root = createRoot(container);
 
+    // Verify College Manager (/login/coordinator) UI and Staff OAuth PKCE
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={['/login/coordinator']}>
@@ -249,10 +306,10 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       );
     });
 
-    expect(container.textContent).toContain('Coordinator Portal Login');
-    expect(container.textContent).toContain('Salesforce Production Username');
-    expect(container.textContent).toContain('Portal Password');
-    expect(container.textContent).toContain('Sign in as Coordinator');
+    expect(container.textContent).toContain('Track your college’s students, sessions and Trailhead progress.');
+    expect(container.textContent).toContain('Email address');
+    expect(container.textContent).toContain('Password');
+    expect(container.textContent).toContain('Sign in as College Manager');
     expect(container.textContent).toContain('Verify Salesforce Production Identity (OAuth PKCE)');
   });
 
@@ -908,5 +965,132 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       'collegeId',
       'status',
     ]);
+  });
+
+  it('renders ProfilePage with Trailhead & Salesforce card and persists trailblazerUsername to backend', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'STUDENT';
+    mockAuthState.user = {
+      id: 'usr-1',
+      fullName: 'Rohit Kashyap',
+      email: 'rohitkcloudcentric@gmail.com',
+      salesforceUsername: 'pradip@cloudcentric.in.coep2',
+      trailblazerUsername: 'rohitk708',
+      hasPassword: true,
+      studentProfile: {
+        studentId: 'STU90001',
+        mobileNumber: '07834958113',
+        college: { name: 'Harlal Institute of Management & Technology' },
+        batch: { code: 'COEP-89', name: 'Batch890' },
+        course: { name: 'BCA' },
+      },
+    };
+    mockUpdateTrailhead.mockResolvedValueOnce({ ok: true, trailblazerUsername: 'aaravsharma708' });
+    mockAuthState.refreshUser.mockResolvedValueOnce({ ...mockAuthState.user, trailblazerUsername: 'aaravsharma708' });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/profile']}>
+          <ProfilePage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Trailhead & Salesforce');
+    expect(container.textContent).toContain('Save Trailhead username');
+    expect(container.textContent).toContain('pradip@cloudcentric.in.coep2');
+    const tbInput = container.querySelector('#trailblazer-username');
+    expect(tbInput.value).toBe('rohitk708');
+
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(tbInput, 'aaravsharma708');
+      tbInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Save Trailhead username'),
+    );
+    await act(async () => {
+      saveBtn.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(mockUpdateTrailhead).toHaveBeenCalledWith('aaravsharma708');
+    expect(mockAuthState.refreshUser).toHaveBeenCalled();
+  });
+
+  it('removes Prefix/Object URL columns from ObjectExplorerPage, renders clickable count columns, and filters destination modules by object', async () => {
+    mockObjectCounts.mockResolvedValueOnce({
+      sandbox: { id: 'sbx-1', name: 'Student Developer Sandbox', orgId: '00DO100000SlSYfMAN' },
+      source: 'LIVE',
+      counts: {
+        Account: {
+          fieldsCount: 64,
+          recordTypesCount: 2,
+          apexClassesCount: 5,
+          apexTriggersCount: 1,
+          flowsCount: 3,
+          validationRulesCount: 4,
+        },
+        Student__c: {
+          fieldsCount: 22,
+          recordTypesCount: 1,
+          apexClassesCount: 2,
+          apexTriggersCount: 1,
+          flowsCount: 1,
+          validationRulesCount: 2,
+        },
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/student/objects']}>
+          <Routes>
+            <Route path="/student/objects" element={<ObjectExplorerPage />} />
+            <Route path="/student/metadata" element={<MetadataExplorerPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    const headerText = Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(headerText).toEqual([
+      'Object Label',
+      'API Name',
+      'Type',
+      'Fields',
+      'Record Types',
+      'Apex Classes',
+      'Apex Triggers',
+      'Flows',
+      'Validation Rules',
+    ]);
+    expect(headerText).not.toContain('Prefix');
+    expect(headerText).not.toContain('Object URL');
+
+    // Verify dynamic counts are rendered and clickable
+    const stuFieldsLink = container.querySelector('a[href="/student/objects?view=fields&select=Student__c"]');
+    expect(stuFieldsLink?.textContent).toBe('22');
+    const stuApexLink = container.querySelector('a[href="/student/metadata?tab=apex-classes&object=Student__c"]');
+    expect(stuApexLink?.textContent).toBe('2');
+
+    // Clicking Apex Classes count navigates to MetadataExplorerPage filtered by object=Student__c
+    vi.mocked(salesforceService.metadata).mockResolvedValueOnce({
+      source: 'LIVE',
+      totalSize: 2,
+      records: [
+        { Id: '01p1', Name: 'StudentController', ApiVersion: 66, Status: 'Active' },
+        { Id: '01p2', Name: 'StudentSyncBatch', ApiVersion: 66, Status: 'Active' },
+      ],
+    });
+
+    await act(async () => {
+      stuApexLink.click();
+    });
+
+    expect(salesforceService.metadata).toHaveBeenCalledWith('apex-classes', { object: 'Student__c' });
+    expect(container.textContent).toContain('Filtered by Object: Student__c');
+    expect(container.textContent).toContain('StudentController');
+    expect(container.textContent).toContain('StudentSyncBatch');
   });
 });

@@ -102,8 +102,9 @@ model User {
   passwordHash       String?
   roleId             String
   role               Role                        @relation(fields: [roleId], references: [id])
-  salesforceUserId   String?
-  salesforceUsername String?
+  salesforceUserId    String?
+  salesforceUsername  String?
+  trailblazerUsername String?
   isActive           Boolean                     @default(true)
   lastLoginAt        DateTime?
   createdAt          DateTime                    @default(now())

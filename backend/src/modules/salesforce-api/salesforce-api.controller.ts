@@ -52,6 +52,19 @@ export class SalesforceObjectsController {
     });
   }
 
+  @Get('counts')
+  getObjectsCounts(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('names') names?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    const list = String(names || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return this.sfApi.getObjectsCounts(user, list, refresh === 'true' || refresh === '1');
+  }
+
   @Get(':apiName')
   describeObject(
     @CurrentUser() user: AuthenticatedContextUser,
@@ -69,6 +82,19 @@ export class SalesforceObjectsController {
 @UseGuards(StudentSandboxParamGuard)
 export class SalesforceRecordsController {
   constructor(private readonly sfApi: SalesforceApiService) {}
+
+  @Get('counts')
+  getObjectsCounts(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('names') names?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    const list = String(names || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return this.sfApi.getObjectsCounts(user, list, refresh === 'true' || refresh === '1');
+  }
 
   @Get(':apiName')
   queryRecords(
@@ -112,8 +138,12 @@ export class SalesforceMetadataController {
   constructor(private readonly sfApi: SalesforceApiService) {}
 
   @Get('apex-classes')
-  apexClasses(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
-    return this.sfApi.getApexClasses(user, refresh === 'true' || refresh === '1');
+  apexClasses(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('object') object?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.getApexClasses(user, refresh === 'true' || refresh === '1', undefined, object);
   }
 
   @Get('apex-classes/:recordId')
@@ -122,18 +152,30 @@ export class SalesforceMetadataController {
   }
 
   @Get('apex-triggers')
-  apexTriggers(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
-    return this.sfApi.getApexTriggers(user, refresh === 'true' || refresh === '1');
+  apexTriggers(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('object') object?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.getApexTriggers(user, refresh === 'true' || refresh === '1', undefined, object);
   }
 
   @Get('flows')
-  flows(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
-    return this.sfApi.getFlows(user, refresh === 'true' || refresh === '1');
+  flows(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('object') object?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.getFlows(user, refresh === 'true' || refresh === '1', undefined, object);
   }
 
   @Get('validation-rules')
-  validationRules(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {
-    return this.sfApi.getValidationRules(user, refresh === 'true' || refresh === '1');
+  validationRules(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Query('object') object?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.sfApi.getValidationRules(user, refresh === 'true' || refresh === '1', undefined, object);
   }
 
   @Get('validation-rules/:recordId')
@@ -145,9 +187,10 @@ export class SalesforceMetadataController {
   recordTypes(
     @CurrentUser() user: AuthenticatedContextUser,
     @Query('sobjectType') sobjectType?: string,
+    @Query('object') object?: string,
     @Query('refresh') refresh?: string,
   ) {
-    return this.sfApi.getRecordTypes(user, sobjectType, refresh === 'true' || refresh === '1');
+    return this.sfApi.getRecordTypes(user, sobjectType || object, refresh === 'true' || refresh === '1');
   }
 
   @Get('profiles')

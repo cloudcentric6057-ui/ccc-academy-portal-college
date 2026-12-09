@@ -1,8 +1,8 @@
-import { BadRequestException, Controller, Get, Post, Body, Query, Req, Res, Param } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Patch, Post, Body, Query, Req, Res, Param } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { RoleCode } from '@prisma/client';
 import { AuthService } from './auth.service';
@@ -75,6 +75,16 @@ class ChangePasswordDto {
   @IsString()
   @MatchesField('newPassword', { message: 'Passwords do not match.' })
   confirmNewPassword?: string;
+}
+
+class UpdateTrailheadDto {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Trailblazer username is required.' })
+  @Matches(/^[A-Za-z0-9._-]{2,80}$/, {
+    message: 'Enter only the handle after trailblazer/ (2–80 letters, numbers, dots, hyphens, or underscores).',
+  })
+  trailblazerUsername!: string;
 }
 
 class StaffInitiateDto {
@@ -215,6 +225,16 @@ export class AuthController {
     @Req() req: Request,
   ) {
     return this.auth.changeOwnPassword(user.userId, user.sessionId, dto, getClientMeta(req));
+  }
+
+  @Patch('trailhead')
+  @ApiOperation({ summary: 'Update Trailblazer username for the currently signed-in user' })
+  updateTrailhead(
+    @CurrentUser() user: AuthenticatedContextUser,
+    @Body() dto: UpdateTrailheadDto,
+    @Req() req: Request,
+  ) {
+    return this.auth.updateOwnTrailblazerUsername(user.userId, dto.trailblazerUsername, getClientMeta(req));
   }
 
   @Post('staff/connect-production')

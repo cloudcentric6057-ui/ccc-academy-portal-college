@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { salesforceService } from '../../services/portal.service.js';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
@@ -10,6 +10,39 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import { SkeletonTable } from '../../components/common/Skeleton.jsx';
 import { btnClass, INPUT_CLS, SELECT_CLS, KV_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
+
+const COUNT_COLUMNS = [
+  {
+    key: 'fieldsCount',
+    label: 'Fields',
+    to: (name) => `/student/objects?view=fields&select=${encodeURIComponent(name)}`,
+  },
+  {
+    key: 'recordTypesCount',
+    label: 'Record Types',
+    to: (name) => `/student/metadata?tab=record-types&object=${encodeURIComponent(name)}`,
+  },
+  {
+    key: 'apexClassesCount',
+    label: 'Apex Classes',
+    to: (name) => `/student/metadata?tab=apex-classes&object=${encodeURIComponent(name)}`,
+  },
+  {
+    key: 'apexTriggersCount',
+    label: 'Apex Triggers',
+    to: (name) => `/student/metadata?tab=apex-triggers&object=${encodeURIComponent(name)}`,
+  },
+  {
+    key: 'flowsCount',
+    label: 'Flows',
+    to: (name) => `/student/metadata?tab=flows&object=${encodeURIComponent(name)}`,
+  },
+  {
+    key: 'validationRulesCount',
+    label: 'Validation Rules',
+    to: (name) => `/student/metadata?tab=validation-rules&object=${encodeURIComponent(name)}`,
+  },
+];
 
 export default function ObjectExplorerPage() {
   const [searchParams] = useSearchParams();
@@ -26,6 +59,10 @@ export default function ObjectExplorerPage() {
   const [objectsData, setObjectsData] = useState({ sandbox: null, total: 0, totalObjects: 0, objects: [], source: 'CACHE', syncedAt: null });
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState('');
+  const [countsByObject, setCountsByObject] = useState({});
+  const [loadingCounts, setLoadingCounts] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const forceCountsRefreshRef = useRef(false);
 
   const [selectedName, setSelectedName] = useState(preselected);
   const [describe, setDescribe] = useState(null);
@@ -43,6 +80,11 @@ export default function ObjectExplorerPage() {
   const loadObjects = async (t = typeFilter, q = search, refresh = false) => {
     setLoadingList(true);
     setListError('');
+    if (refresh) {
+      forceCountsRefreshRef.current = true;
+      setCountsByObject({});
+      setRefreshNonce((n) => n + 1);
+    }
     try {
       const res = await salesforceService.listObjects({
         type: t === 'all' ? undefined : t,
@@ -98,6 +140,42 @@ export default function ObjectExplorerPage() {
   const objTotalPages = Math.max(1, Math.ceil((objectsData.objects?.length || 0) / objPageSize));
   const safeObjPage = Math.min(objPage, objTotalPages);
   const pagedObjects = (objectsData.objects || []).slice((safeObjPage - 1) * objPageSize, safeObjPage * objPageSize);
+  const pagedNamesKey = pagedObjects.map((o) => o.name).join(',');
+  const activeSandboxId = objectsData?.sandbox?.id || '';
+
+  useEffect(() => {
+    setCountsByObject({});
+  }, [activeSandboxId]);
+
+  useEffect(() => {
+    if (viewMode !== 'all' || !pagedNamesKey || typeof salesforceService.objectCounts !== 'function') {
+      return undefined;
+    }
+    let cancelled = false;
+    const names = pagedNamesKey.split(',').filter(Boolean);
+    const shouldRefresh = forceCountsRefreshRef.current;
+    forceCountsRefreshRef.current = false;
+
+    setLoadingCounts(true);
+    salesforceService
+      .objectCounts(names, shouldRefresh)
+      .then((res) => {
+        if (cancelled) return;
+        if (res?.counts) {
+          setCountsByObject((prev) => ({ ...prev, ...res.counts }));
+        }
+      })
+      .catch(() => {
+        // Keep table usable even if counts request fails transiently
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCounts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, pagedNamesKey, activeSandboxId, refreshNonce]);
 
   const uniqueFieldTypes = Array.from(new Set((describe?.fields || []).map((f) => f.type))).sort();
   const filteredFields = (describe?.fields || []).filter((f) => {
@@ -180,7 +258,7 @@ export default function ObjectExplorerPage() {
                 <input
                   type="search"
                   className={`${INPUT_CLS} !w-64 !min-h-[36px] !py-1.5`}
-                  placeholder="Search object name, label, prefix..."
+                  placeholder="Search object name or label..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -204,7 +282,7 @@ export default function ObjectExplorerPage() {
 
           {loadingList ? (
             <div className="p-5">
-              <SkeletonTable rows={8} cols={5} />
+              <SkeletonTable rows={8} cols={9} />
             </div>
           ) : listError ? (
             <EmptyState icon="alert" title="Object List Unavailable" msg={listError} />
@@ -219,24 +297,47 @@ export default function ObjectExplorerPage() {
                       <th className={TH_CLS}>Object Label</th>
                       <th className={TH_CLS}>API Name</th>
                       <th className={TH_CLS}>Type</th>
-                      <th className={TH_CLS}>Prefix</th>
-                      <th className={TH_CLS}>Object URL</th>
+                      {COUNT_COLUMNS.map((col) => (
+                        <th key={col.key} className={`${TH_CLS} uppercase whitespace-nowrap`}>
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {pagedObjects.map((obj) => (
-                      <tr key={obj.name} className={TBODY_TR_CLS}>
-                        <td className={`${TD_CLS} font-bold`}>{obj.label}</td>
-                        <td className={`${TD_CLS} font-mono text-[12px]`}>{obj.name}</td>
-                        <td className={TD_CLS}>
-                          <Badge tone={obj.custom ? 'purple' : 'blue'}>{obj.custom ? 'Custom' : 'Standard'}</Badge>
-                        </td>
-                        <td className={`${TD_CLS} font-mono text-[12px]`}>{obj.keyPrefix || '—'}</td>
-                        <td className={`${TD_CLS} font-mono text-[11px] text-[#4d595e] max-w-[280px] truncate`}>
-                          {obj.objectUrl || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {pagedObjects.map((obj) => {
+                      const rowCounts = countsByObject[obj.name];
+                      return (
+                        <tr key={obj.name} className={TBODY_TR_CLS}>
+                          <td className={`${TD_CLS} font-bold`}>{obj.label}</td>
+                          <td className={`${TD_CLS} font-mono text-[12px]`}>{obj.name}</td>
+                          <td className={TD_CLS}>
+                            <Badge tone={obj.custom ? 'purple' : 'blue'}>{obj.custom ? 'Custom' : 'Standard'}</Badge>
+                          </td>
+                          {COUNT_COLUMNS.map((col) => {
+                            const val = rowCounts?.[col.key] ?? obj[col.key];
+                            return (
+                              <td key={col.key} className={TD_CLS}>
+                                {val === undefined && loadingCounts ? (
+                                  <span
+                                    className="inline-block w-6 h-4 rounded bg-[#edf2f5] animate-pulse align-middle"
+                                    aria-label={`Loading ${col.label} count`}
+                                  />
+                                ) : (
+                                  <Link
+                                    to={col.to(obj.name)}
+                                    className="text-[#1a6fe0] font-semibold hover:underline inline-flex items-center px-1.5 py-0.5 rounded hover:bg-[#e6f0fe]/60 transition-colors"
+                                    title={`View ${col.label} for ${obj.name}`}
+                                  >
+                                    {val ?? 0}
+                                  </Link>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -823,6 +823,118 @@ export class SalesforceApiService {
     };
   }
 
+  async getObjectsCounts(
+    user: AuthenticatedContextUser,
+    rawNames: string[],
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+  ) {
+    const names = Array.from(
+      new Set(
+        (rawNames || [])
+          .map((n) => String(n || '').trim())
+          .filter(Boolean)
+          .slice(0, 50)
+          .map((n) => assertSafeApiName(n)),
+      ),
+    );
+    const ctx = await this.resolveContext(user, overrideCtx);
+
+    if (names.length === 0) {
+      return {
+        sandbox: { id: ctx.sandboxOrg.id, name: ctx.sandboxOrg.name, orgId: ctx.sandboxOrg.orgId },
+        source: forceRefresh ? 'LIVE' : 'CACHE',
+        counts: {},
+      };
+    }
+
+    const [entitySettled, rtSettled, apexSettled, trigSettled, flowSettled, valSettled] = await Promise.allSettled([
+      this.getEntityDefinitionsMap(user, forceRefresh, ctx),
+      this.getRecordTypes(user, undefined, forceRefresh, ctx),
+      this.getApexClasses(user, forceRefresh, ctx),
+      this.getApexTriggers(user, forceRefresh, ctx),
+      this.getFlows(user, forceRefresh, ctx),
+      this.getValidationRules(user, forceRefresh, ctx),
+    ]);
+
+    const entityMap =
+      entitySettled.status === 'fulfilled'
+        ? entitySettled.value
+        : { durableToApi: {}, apiToDurable: {} };
+    const rtRecords = rtSettled.status === 'fulfilled' ? rtSettled.value.records || [] : null;
+    const apexRecords = apexSettled.status === 'fulfilled' ? apexSettled.value.records || [] : [];
+    const trigRecords = trigSettled.status === 'fulfilled' ? trigSettled.value.records || [] : [];
+    const flowRecords = flowSettled.status === 'fulfilled' ? flowSettled.value.records || [] : [];
+    const valRecords = valSettled.status === 'fulfilled' ? valSettled.value.records || [] : [];
+
+    // Describe objects in small batches for exact Fields counts (utilizing 15-min describe cache)
+    const describeByObj: Record<string, { fieldsCount: number; recordTypesCount: number }> = {};
+    const batchSize = 5;
+    for (let i = 0; i < names.length; i += batchSize) {
+      const slice = names.slice(i, i + batchSize);
+      const settled = await Promise.allSettled(
+        slice.map((name) => this.describeObject(user, name, forceRefresh, ctx)),
+      );
+      settled.forEach((res, idx) => {
+        const objName = slice[idx];
+        if (res.status === 'fulfilled' && res.value) {
+          describeByObj[objName] = {
+            fieldsCount: Array.isArray(res.value.fields) ? res.value.fields.length : 0,
+            recordTypesCount: Array.isArray(res.value.recordTypes) ? res.value.recordTypes.length : 0,
+          };
+        } else {
+          describeByObj[objName] = { fieldsCount: 0, recordTypesCount: 0 };
+        }
+      });
+    }
+
+    const counts: Record<
+      string,
+      {
+        fieldsCount: number;
+        recordTypesCount: number;
+        apexClassesCount: number;
+        apexTriggersCount: number;
+        flowsCount: number;
+        validationRulesCount: number;
+      }
+    > = {};
+
+    for (const objName of names) {
+      const targetDurableId = entityMap.apiToDurable[objName.toLowerCase()];
+      const descCounts = describeByObj[objName] || { fieldsCount: 0, recordTypesCount: 0 };
+
+      const recordTypesCount = rtRecords
+        ? rtRecords.filter((r: any) =>
+            this.matchesTargetObject('record-types', r, objName, targetDurableId, entityMap.durableToApi),
+          ).length
+        : descCounts.recordTypesCount;
+
+      counts[objName] = {
+        fieldsCount: descCounts.fieldsCount,
+        recordTypesCount,
+        apexClassesCount: apexRecords.filter((r: any) =>
+          this.matchesTargetObject('apex-classes', r, objName, targetDurableId, entityMap.durableToApi),
+        ).length,
+        apexTriggersCount: trigRecords.filter((r: any) =>
+          this.matchesTargetObject('apex-triggers', r, objName, targetDurableId, entityMap.durableToApi),
+        ).length,
+        flowsCount: flowRecords.filter((r: any) =>
+          this.matchesTargetObject('flows', r, objName, targetDurableId, entityMap.durableToApi),
+        ).length,
+        validationRulesCount: valRecords.filter((r: any) =>
+          this.matchesTargetObject('validation-rules', r, objName, targetDurableId, entityMap.durableToApi),
+        ).length,
+      };
+    }
+
+    return {
+      sandbox: { id: ctx.sandboxOrg.id, name: ctx.sandboxOrg.name, orgId: ctx.sandboxOrg.orgId },
+      source: forceRefresh ? 'LIVE' : 'CACHE',
+      counts,
+    };
+  }
+
   /* =====================  RECORDS EXPLORER  ===================== */
   async queryRecords(
     user: AuthenticatedContextUser,
@@ -945,20 +1057,144 @@ export class SalesforceApiService {
   }
 
   /* =====================  TOOLING & METADATA COMPONENTS  ===================== */
+  private extractApexClassTokens(body?: string | null): string[] {
+    if (!body || typeof body !== 'string') return [];
+    const stripped = body
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1 ');
+
+    const tokens = new Set<string>();
+    const add = (tok?: string) => {
+      if (tok && SAFE_API_NAME.test(tok)) {
+        tokens.add(tok.toLowerCase());
+      }
+    };
+
+    // 1. Custom objects / metadata / events (__c, __mdt, __e, __b, __x) anywhere in Apex code
+    for (const m of stripped.matchAll(/\b([A-Za-z][A-Za-z0-9_]*__(?:c|mdt|e|b|x))\b/gi)) {
+      add(m[1]);
+    }
+    // 2. SOQL FROM clauses (including dynamic SOQL strings)
+    for (const m of stripped.matchAll(/\bFROM\s+([A-Za-z][A-Za-z0-9_]*)\b/gi)) {
+      add(m[1]);
+    }
+    // 3. Schema.SObjectType.<Obj> / <Obj>.SObjectType
+    for (const m of stripped.matchAll(/\bSchema\.SObjectType\.([A-Za-z][A-Za-z0-9_]*)\b/gi)) {
+      add(m[1]);
+    }
+    for (const m of stripped.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\.SObjectType\b/gi)) {
+      add(m[1]);
+    }
+    // 4. PascalCase type references (List<Obj>, Set<Obj>, Map<K,Obj>, new Obj(), casts, declarations)
+    for (const m of stripped.matchAll(/\b([A-Z][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*)\b/g)) {
+      add(m[1]);
+    }
+    return Array.from(tokens);
+  }
+
+  private async getEntityDefinitionsMap(
+    user: AuthenticatedContextUser,
+    forceRefresh = false,
+    ctx?: SalesforceSandboxContext,
+  ): Promise<{ durableToApi: Record<string, string>; apiToDurable: Record<string, string> }> {
+    const resolvedCtx = ctx || (await this.resolveStudentSandboxContext(user));
+    const cached = await this.getCachedModule<{
+      durableToApi: Record<string, string>;
+      apiToDurable: Record<string, string>;
+    }>(resolvedCtx, 'entity-definitions', forceRefresh);
+    if (cached?.data?.durableToApi) {
+      return cached.data;
+    }
+
+    const res = await this.soqlQueryAll<{ QualifiedApiName: string; DurableId: string }>(
+      user,
+      'SELECT QualifiedApiName, DurableId FROM EntityDefinition',
+      true,
+      25,
+      resolvedCtx,
+    ).catch(() => ({ records: [] as { QualifiedApiName: string; DurableId: string }[] }));
+
+    const durableToApi: Record<string, string> = {};
+    const apiToDurable: Record<string, string> = {};
+    for (const r of res.records || []) {
+      if (!r.QualifiedApiName || !r.DurableId) continue;
+      durableToApi[r.DurableId] = r.QualifiedApiName;
+      durableToApi[normalizeSfId(r.DurableId)] = r.QualifiedApiName;
+      apiToDurable[r.QualifiedApiName.toLowerCase()] = r.DurableId;
+    }
+
+    if (Object.keys(durableToApi).length > 0) {
+      await this.saveCachedModule(
+        resolvedCtx,
+        'entity-definitions',
+        { durableToApi, apiToDurable },
+        Object.keys(apiToDurable).length,
+      );
+    }
+
+    return { durableToApi, apiToDurable };
+  }
+
+  private resolveObjectRef(
+    rawRef: string | null | undefined,
+    durableToApi: Record<string, string>,
+  ): string | null {
+    if (!rawRef) return null;
+    const trimmed = String(rawRef).trim();
+    if (!trimmed) return null;
+    return durableToApi[trimmed] || durableToApi[normalizeSfId(trimmed)] || trimmed;
+  }
+
+  private matchesTargetObject(
+    kind: 'apex-classes' | 'apex-triggers' | 'flows' | 'validation-rules' | 'record-types',
+    row: any,
+    targetApiName: string,
+    targetDurableId: string | undefined,
+    durableToApi: Record<string, string>,
+  ): boolean {
+    const targetLower = targetApiName.toLowerCase();
+    const targetNormId = targetDurableId ? normalizeSfId(targetDurableId) : '';
+
+    const matchRef = (rawRef: string | null | undefined) => {
+      if (!rawRef) return false;
+      const s = String(rawRef).trim();
+      if (!s) return false;
+      if (s.toLowerCase() === targetLower) return true;
+      if (targetNormId && normalizeSfId(s) === targetNormId) return true;
+      const resolved = durableToApi[s] || durableToApi[normalizeSfId(s)];
+      return Boolean(resolved && resolved.toLowerCase() === targetLower);
+    };
+
+    if (kind === 'record-types') return matchRef(row.SobjectType);
+    if (kind === 'apex-triggers') return matchRef(row.TableEnumOrId);
+    if (kind === 'validation-rules') return matchRef(row.EntityDefinitionId);
+    if (kind === 'flows') return matchRef(row.TriggerObjectOrEventId);
+    if (kind === 'apex-classes') {
+      const refs: string[] = Array.isArray(row.referencedObjects)
+        ? row.referencedObjects
+        : Array.isArray(row.referencedTokens)
+        ? row.referencedTokens
+        : this.extractApexClassTokens(row.Body);
+      return refs.some((t) => String(t).toLowerCase() === targetLower);
+    }
+    return false;
+  }
+
   private async cachedSoqlModule<T = any>(
     user: AuthenticatedContextUser,
     moduleKey: string,
     forceRefresh: boolean,
-    fetcher: (ctx: SalesforceSandboxContext) => Promise<{ records: T[]; totalSize: number; done: boolean; pagesFetched?: number }>,
+    fetcher: (ctx: SalesforceSandboxContext) => Promise<{ records: T[]; totalSize: number; done: boolean; pagesFetched?: number; schemaVersion?: number }>,
     overrideCtx?: SalesforceSandboxContext,
+    requiredSchemaVersion?: number,
   ) {
     const ctx = await this.resolveContext(user, overrideCtx);
-    const cached = await this.getCachedModule<{ records: T[]; totalSize: number; done: boolean }>(
+    const cached = await this.getCachedModule<{ records: T[]; totalSize: number; done: boolean; schemaVersion?: number }>(
       ctx,
       moduleKey,
       forceRefresh,
     );
-    if (cached) {
+    if (cached && (!requiredSchemaVersion || cached.data?.schemaVersion === requiredSchemaVersion)) {
       return {
         ...cached.data,
         source: 'CACHE' as const,
@@ -967,29 +1203,84 @@ export class SalesforceApiService {
     }
 
     const res = await fetcher(ctx);
-    await this.saveCachedModule(ctx, moduleKey, res, res.totalSize || res.records.length);
+    const payload = requiredSchemaVersion ? { ...res, schemaVersion: requiredSchemaVersion } : res;
+    await this.saveCachedModule(ctx, moduleKey, payload, res.totalSize || res.records.length);
     return {
-      ...res,
+      ...payload,
       source: 'LIVE' as const,
       syncedAt: new Date().toISOString(),
     };
   }
 
-  async getApexClasses(user: AuthenticatedContextUser, forceRefresh = false, overrideCtx?: SalesforceSandboxContext) {
-    return this.cachedSoqlModule(
+  private async applyObjectFilter<T>(
+    user: AuthenticatedContextUser,
+    kind: 'apex-classes' | 'apex-triggers' | 'flows' | 'validation-rules',
+    res: { records: T[]; totalSize: number; [k: string]: any },
+    objectFilter?: string,
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+  ) {
+    if (!objectFilter || !objectFilter.trim()) return res;
+    const safeObj = assertSafeApiName(objectFilter.trim());
+    const ctx = await this.resolveContext(user, overrideCtx);
+    const entityMap =
+      kind === 'apex-classes'
+        ? { durableToApi: {}, apiToDurable: {} }
+        : await this.getEntityDefinitionsMap(user, forceRefresh, ctx);
+    const targetDurableId = entityMap.apiToDurable[safeObj.toLowerCase()];
+    const filtered = (res.records || []).filter((row) =>
+      this.matchesTargetObject(kind, row, safeObj, targetDurableId, entityMap.durableToApi),
+    );
+    return {
+      ...res,
+      records: filtered,
+      totalSize: filtered.length,
+      filteredObject: safeObj,
+    };
+  }
+
+  async getApexClasses(
+    user: AuthenticatedContextUser,
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+    objectFilter?: string,
+  ) {
+    const res = await this.cachedSoqlModule(
       user,
       'apex-classes',
       forceRefresh,
-      (ctx) =>
-        this.soqlQueryAll(
-          user,
-          'SELECT Id,Name,ApiVersion,Status,CreatedDate,LastModifiedDate FROM ApexClass ORDER BY Name ASC',
-          true,
-          15,
-          ctx,
-        ),
+      async (ctx) => {
+        let queryRes: { records: any[]; totalSize: number; done: boolean; pagesFetched: number };
+        try {
+          queryRes = await this.soqlQueryAll(
+            user,
+            'SELECT Id,Name,ApiVersion,Status,CreatedDate,LastModifiedDate,Body FROM ApexClass ORDER BY Name ASC',
+            true,
+            15,
+            ctx,
+          );
+        } catch {
+          queryRes = await this.soqlQueryAll(
+            user,
+            'SELECT Id,Name,ApiVersion,Status,CreatedDate,LastModifiedDate FROM ApexClass ORDER BY Name ASC',
+            true,
+            15,
+            ctx,
+          );
+        }
+        const enriched = (queryRes.records || []).map((r: any) => {
+          const referencedTokens = Array.isArray(r.referencedObjects)
+            ? r.referencedObjects.map((x: string) => String(x).toLowerCase())
+            : this.extractApexClassTokens(r.Body);
+          const { Body: _omittedBody, ...summary } = r;
+          return { ...summary, referencedTokens };
+        });
+        return { ...queryRes, records: enriched };
+      },
       overrideCtx,
+      2,
     );
+    return this.applyObjectFilter(user, 'apex-classes', res, objectFilter, forceRefresh, overrideCtx);
   }
 
   async getApexClassDetail(user: AuthenticatedContextUser, recordId: string, overrideCtx?: SalesforceSandboxContext) {
@@ -1014,8 +1305,13 @@ export class SalesforceApiService {
     }
   }
 
-  async getApexTriggers(user: AuthenticatedContextUser, forceRefresh = false, overrideCtx?: SalesforceSandboxContext) {
-    return this.cachedSoqlModule(
+  async getApexTriggers(
+    user: AuthenticatedContextUser,
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+    objectFilter?: string,
+  ) {
+    const res = await this.cachedSoqlModule(
       user,
       'apex-triggers',
       forceRefresh,
@@ -1040,28 +1336,52 @@ export class SalesforceApiService {
       },
       overrideCtx,
     );
+    return this.applyObjectFilter(user, 'apex-triggers', res, objectFilter, forceRefresh, overrideCtx);
   }
 
-  async getFlows(user: AuthenticatedContextUser, forceRefresh = false, overrideCtx?: SalesforceSandboxContext) {
-    return this.cachedSoqlModule(
+  async getFlows(
+    user: AuthenticatedContextUser,
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+    objectFilter?: string,
+  ) {
+    const res = await this.cachedSoqlModule(
       user,
       'flows',
       forceRefresh,
-      (ctx) =>
-        this.soqlQueryAll(
-          user,
-          'SELECT Id,ApiName,Label,ProcessType,TriggerType,IsActive,Description,VersionNumber FROM FlowDefinitionView ORDER BY Label ASC',
-          false,
-          15,
-          ctx,
-        ),
+      async (ctx) => {
+        try {
+          return await this.soqlQueryAll(
+            user,
+            'SELECT Id,ApiName,Label,ProcessType,TriggerType,TriggerObjectOrEventId,TriggerObjectOrEventLabel,IsActive,Description,VersionNumber FROM FlowDefinitionView ORDER BY Label ASC',
+            false,
+            15,
+            ctx,
+          );
+        } catch {
+          return this.soqlQueryAll(
+            user,
+            'SELECT Id,ApiName,Label,ProcessType,TriggerType,IsActive,Description,VersionNumber FROM FlowDefinitionView ORDER BY Label ASC',
+            false,
+            15,
+            ctx,
+          );
+        }
+      },
       overrideCtx,
+      2,
     );
+    return this.applyObjectFilter(user, 'flows', res, objectFilter, forceRefresh, overrideCtx);
   }
 
-  async getValidationRules(user: AuthenticatedContextUser, forceRefresh = false, overrideCtx?: SalesforceSandboxContext) {
+  async getValidationRules(
+    user: AuthenticatedContextUser,
+    forceRefresh = false,
+    overrideCtx?: SalesforceSandboxContext,
+    objectFilter?: string,
+  ) {
     // Bulk query omits Metadata because Salesforce Tooling API rejects Metadata/FullName queries returning >1 row.
-    return this.cachedSoqlModule(
+    const res = await this.cachedSoqlModule(
       user,
       'validation-rules',
       forceRefresh,
@@ -1075,6 +1395,7 @@ export class SalesforceApiService {
         ),
       overrideCtx,
     );
+    return this.applyObjectFilter(user, 'validation-rules', res, objectFilter, forceRefresh, overrideCtx);
   }
 
   async getValidationRuleDetail(user: AuthenticatedContextUser, recordId: string, overrideCtx?: SalesforceSandboxContext) {

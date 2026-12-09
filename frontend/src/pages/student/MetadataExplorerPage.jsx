@@ -24,18 +24,22 @@ const METADATA_TABS = [
   { id: 'lwc', label: 'LWC Components', cols: ['DeveloperName', 'MasterLabel', 'NamespacePrefix', 'ApiVersion', 'IsExposed', 'Description'] },
 ];
 
+const OBJECT_FILTER_TABS = new Set(['apex-classes', 'apex-triggers', 'flows', 'validation-rules', 'record-types']);
+
 function getNestedValue(obj, path) {
   return path.split('.').reduce((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), obj);
 }
 
 export default function MetadataExplorerPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') || 'apex-classes';
   const activeTab = METADATA_TABS.some((t) => t.id === tabParam) ? tabParam : 'apex-classes';
+  const objectParam = (searchParams.get('object') || '').trim();
+  const supportsObjectFilter = OBJECT_FILTER_TABS.has(activeTab);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [rtObjectFilter, setRtObjectFilter] = useState('');
+  const [objectFilterInput, setObjectFilterInput] = useState(objectParam);
   const [sortCol, setSortCol] = useState('');
   const [sortDir, setSortDir] = useState('ASC');
   const [page, setPage] = useState(1);
@@ -46,13 +50,16 @@ export default function MetadataExplorerPage() {
   const [inspectRow, setInspectRow] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  const loadMetadata = async (kind = activeTab, refresh = false, sobjectType = '') => {
+  const loadMetadata = async (kind = activeTab, refresh = false, objFilter = objectParam) => {
     setLoading(true);
     setError('');
     try {
       const params = {};
       if (refresh) params.refresh = 'true';
-      if (kind === 'record-types' && sobjectType.trim()) params.sobjectType = sobjectType.trim();
+      if (OBJECT_FILTER_TABS.has(kind) && objFilter.trim()) {
+        params.object = objFilter.trim();
+        if (kind === 'record-types') params.sobjectType = objFilter.trim();
+      }
       const res = await salesforceService.metadata(kind, params);
       setResult(res || { records: [], totalSize: 0 });
     } catch (e) {
@@ -64,13 +71,29 @@ export default function MetadataExplorerPage() {
   };
 
   useEffect(() => {
+    setObjectFilterInput(objectParam);
+  }, [objectParam]);
+
+  useEffect(() => {
     setSearch('');
     setStatusFilter('all');
     setPage(1);
     setSortCol('');
-    loadMetadata(activeTab, false, activeTab === 'record-types' ? rtObjectFilter : '');
+    loadMetadata(activeTab, false, objectParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  }, [activeTab, objectParam]);
+
+  const applyObjectFilter = (nextObj) => {
+    const trimmed = String(nextObj || '').trim();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', activeTab);
+    if (trimmed) {
+      nextParams.set('object', trimmed);
+    } else {
+      nextParams.delete('object');
+    }
+    setSearchParams(nextParams);
+  };
 
   const openInspectModal = async (row) => {
     setInspectRow(row);
@@ -144,7 +167,7 @@ export default function MetadataExplorerPage() {
             <button
               type="button"
               className={btnClass('secondary')}
-              onClick={() => loadMetadata(activeTab, true, activeTab === 'record-types' ? rtObjectFilter : '')}
+              onClick={() => loadMetadata(activeTab, true, objectParam)}
             >
               <Icon name="refresh" size={16} /> Refresh {currentTabMeta.label}
             </button>
@@ -154,7 +177,11 @@ export default function MetadataExplorerPage() {
 
       <Card
         title={`${currentTabMeta.label} (${result?.totalSize ?? result?.records?.length ?? 0})`}
-        sub={`Showing ${sorted.length} of ${result?.totalSize ?? result?.records?.length ?? 0} components`}
+        sub={
+          supportsObjectFilter && objectParam
+            ? `Filtered by Object: ${objectParam} · Showing ${sorted.length} of ${result?.totalSize ?? result?.records?.length ?? 0} components`
+            : `Showing ${sorted.length} of ${result?.totalSize ?? result?.records?.length ?? 0} components`
+        }
         flush
       >
         <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-[#edf2f5]">
@@ -181,24 +208,38 @@ export default function MetadataExplorerPage() {
               <option value="active">Active Only</option>
               <option value="inactive">Inactive Only</option>
             </select>
-            {activeTab === 'record-types' && (
+            {supportsObjectFilter && (
               <form
-                className="flex gap-1.5"
+                className="flex gap-1.5 items-center flex-wrap"
                 onSubmit={(e) => {
                   e.preventDefault();
                   setPage(1);
-                  loadMetadata('record-types', false, rtObjectFilter);
+                  applyObjectFilter(objectFilterInput);
                 }}
               >
                 <input
                   className={`${INPUT_CLS} !w-44 !min-h-[36px] !py-1.5`}
                   placeholder="Object e.g. Student__c"
-                  value={rtObjectFilter}
-                  onChange={(e) => setRtObjectFilter(e.target.value)}
+                  value={objectFilterInput}
+                  onChange={(e) => setObjectFilterInput(e.target.value)}
                 />
                 <button type="submit" className={btnClass('secondary', { sm: true })}>
                   Filter Object
                 </button>
+                {objectParam ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#e6f0fe] text-[#1a6fe0] text-[12px] font-bold border-0 hover:bg-[#d5e5fd]"
+                    onClick={() => {
+                      setObjectFilterInput('');
+                      applyObjectFilter('');
+                    }}
+                    title="Clear object filter"
+                  >
+                    <span>Object: {objectParam}</span>
+                    <Icon name="x" size={12} />
+                  </button>
+                ) : null}
               </form>
             )}
             <select
@@ -228,7 +269,15 @@ export default function MetadataExplorerPage() {
         ) : error ? (
           <EmptyState icon="alert" title="Metadata Query Failed" msg={error} />
         ) : pagedRecords.length === 0 ? (
-          <EmptyState icon="code" title="No Components Found" msg={`No ${currentTabMeta.label} matched your filter in this Sandbox.`} />
+          <EmptyState
+            icon="code"
+            title="No Components Found"
+            msg={
+              supportsObjectFilter && objectParam
+                ? `No ${currentTabMeta.label} associated with ${objectParam} in this Sandbox.`
+                : `No ${currentTabMeta.label} matched your filter in this Sandbox.`
+            }
+          />
         ) : (
           <>
             <div className="overflow-x-auto">

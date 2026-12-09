@@ -11,6 +11,7 @@ export const authService = {
   coordinatorPasswordLogin: (salesforceProductionUsername, password) =>
     unwrap(api.post('/auth/coordinator/login', { salesforceProductionUsername, password })),
   changePassword: (payload) => unwrap(api.post('/auth/change-password', payload)),
+  updateTrailhead: (trailblazerUsername) => unwrap(api.patch('/auth/trailhead', { trailblazerUsername })),
   connectStudentSandbox: () => unwrap(api.post('/auth/student/connect-sandbox')),
   connectStudentSandboxApp: () => unwrap(api.post('/auth/student/connect-sandbox-app')),
   connectStaffProduction: () => unwrap(api.post('/auth/staff/connect-production')),
@@ -127,6 +128,15 @@ export const salesforceService = {
   overview: (refresh = false) => unwrap(api.get('/salesforce/overview', { params: refresh ? { refresh: 'true' } : {} })),
   sync: () => unwrap(api.post('/salesforce/sync')),
   listObjects: (params) => unwrap(api.get('/salesforce/objects', { params })),
+  objectCounts: (names, refresh = false) =>
+    unwrap(
+      api.get('/salesforce/objects/counts', {
+        params: {
+          names: Array.isArray(names) ? names.join(',') : names,
+          ...(refresh ? { refresh: 'true' } : {}),
+        },
+      }),
+    ),
   describeObject: (apiName, refresh = false) =>
     unwrap(api.get(`/salesforce/objects/${encodeURIComponent(apiName)}`, { params: refresh ? { refresh: 'true' } : {} })),
   queryRecords: (apiName, params) =>

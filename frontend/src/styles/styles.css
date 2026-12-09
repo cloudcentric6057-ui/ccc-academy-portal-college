@@ -133,26 +133,8 @@
 }
 
 .login-art-bg {
-  background: radial-gradient(900px 500px at 10% 0%, #5aa0f6 0%, transparent 60%), linear-gradient(155deg, #1259b8 0%, #1a6fe0 45%, #3385f0 100%);
-}
-.login-art-bg::before,
-.login-art-bg::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-}
-.login-art-bg::before {
-  width: 420px;
-  height: 420px;
-  right: -140px;
-  bottom: -120px;
-}
-.login-art-bg::after {
-  width: 220px;
-  height: 220px;
-  right: 120px;
-  bottom: 180px;
+  background: radial-gradient(118.09% 67.28% at 10% 0%, #5aa0f6 0%, rgba(90, 160, 246, 0) 60%),
+    linear-gradient(155deg, #1259b8 8.49%, #1a6fe0 45.85%, #3385f0 91.51%);
 }
 
 .timeline-item::before {
