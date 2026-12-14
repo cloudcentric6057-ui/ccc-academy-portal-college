@@ -28,6 +28,10 @@ export const authService = {
 export const dashboardService = {
   admin: () => unwrap(api.get('/dashboard/admin')),
   student: () => unwrap(api.get('/dashboard/student')),
+  studentPerformance: (refresh = false) =>
+    unwrap(api.get('/dashboard/student/performance', { params: refresh ? { refresh: 'true' } : {} })),
+  studentSessions: () => unwrap(api.get('/dashboard/student/sessions')),
+  studentLeaderboard: (params) => unwrap(api.get('/dashboard/student/leaderboard', { params })),
   trainer: () => unwrap(api.get('/dashboard/trainer')),
   coordinator: () => unwrap(api.get('/dashboard/coordinator')),
 };
@@ -214,4 +218,33 @@ export const notificationsService = {
   list: () => unwrap(api.get('/notifications')),
   markRead: (id) => unwrap(api.patch(`/notifications/${id}/read`)),
   markAllRead: () => unwrap(api.patch('/notifications/read-all')),
+};
+
+export const studentTrailheadService = {
+  profile: () => unwrap(api.get('/student/trailhead/profile')),
+  connect: (input) => unwrap(api.post('/student/trailhead/connect', { input })),
+  verify: (input) => unwrap(api.post('/student/trailhead/verify', { input })),
+  updateProfile: (data) => unwrap(api.put('/student/trailhead/profile', data)),
+  disconnect: () => unwrap(api.delete('/student/trailhead/profile')),
+  sync: (exportData) => unwrap(api.post('/student/trailhead/sync', exportData ? { exportData } : {})),
+  syncStatus: () => unwrap(api.get('/student/trailhead/sync-status')),
+  statistics: () => unwrap(api.get('/student/trailhead/statistics')),
+  badges: (params) => unwrap(api.get('/student/trailhead/badges', { params })),
+  superbadges: (params) => unwrap(api.get('/student/trailhead/superbadges', { params })),
+  certifications: () => unwrap(api.get('/student/trailhead/certifications')),
+  skills: () => unwrap(api.get('/student/trailhead/skills')),
+};
+
+export const studentCertificateService = {
+  overview: () => unwrap(api.get('/student/certificate')),
+  eligibility: () => unwrap(api.get('/student/certificate/eligibility')),
+  progress: () => unwrap(api.get('/student/certificate/progress')),
+  requirements: () => unwrap(api.get('/student/certificate/requirements')),
+  preview: () => unwrap(api.get('/student/certificate/preview')),
+  status: () => unwrap(api.get('/student/certificate/status')),
+  request: () => unwrap(api.post('/student/certificate/request')),
+  downloadBlob: () =>
+    api.get('/student/certificate/download', { responseType: 'blob' }).then((r) => r.data),
+  verifyPublic: (certificateId) =>
+    unwrap(api.get(`/certificates/verify/${encodeURIComponent(certificateId)}`)),
 };

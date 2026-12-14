@@ -5,6 +5,7 @@ import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import Icon from '../../components/common/Icon.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
@@ -196,7 +197,7 @@ export default function MetadataExplorerPage() {
                 setPage(1);
               }}
             />
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-36 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={statusFilter}
               onChange={(e) => {
@@ -207,7 +208,7 @@ export default function MetadataExplorerPage() {
               <option value="all">All Status</option>
               <option value="active">Active Only</option>
               <option value="inactive">Inactive Only</option>
-            </select>
+            </SearchableSelect>
             {supportsObjectFilter && (
               <form
                 className="flex gap-1.5 items-center flex-wrap"
@@ -242,9 +243,10 @@ export default function MetadataExplorerPage() {
                 ) : null}
               </form>
             )}
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-40 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortCol}
+              searchPlaceholder="Search column..."
               onChange={(e) => setSortCol(e.target.value)}
             >
               <option value="">Default Order</option>
@@ -253,12 +255,12 @@ export default function MetadataExplorerPage() {
                   Sort: {c}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
             {sortCol && (
-              <select className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+              <SearchableSelect className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
                 <option value="ASC">ASC</option>
                 <option value="DESC">DESC</option>
-              </select>
+              </SearchableSelect>
             )}
           </div>
         </div>

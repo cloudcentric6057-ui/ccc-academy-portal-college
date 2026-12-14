@@ -29,6 +29,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { SalesforceApiModule } from './modules/salesforce-api/salesforce-api.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { TrailheadModule } from './modules/trailhead/trailhead.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
 
 @Module({
   imports: [
@@ -63,6 +65,8 @@ import { ReportsModule } from './modules/reports/reports.module';
     SalesforceApiModule,
     DashboardModule,
     ReportsModule,
+    TrailheadModule,
+    CertificatesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

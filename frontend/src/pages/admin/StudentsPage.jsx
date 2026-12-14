@@ -6,6 +6,7 @@ import Icon from '../../components/common/Icon.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import FormModal from '../../components/common/FormModal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { StatusBadge, VerificationBadge } from '../../components/common/Badge.jsx';
 import StudentEnrollmentModal from '../../components/modals/StudentEnrollmentModal.jsx';
 import {
@@ -149,9 +150,10 @@ export default function StudentsPage() {
             />
           </div>
           {roleCode !== 'COLLEGE_COORDINATOR' ? (
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-auto min-w-[150px]`}
               value={filters.collegeId}
+              searchPlaceholder="Search college..."
               onChange={(e) => {
                 setFilters((f) => ({ ...f, collegeId: e.target.value }));
                 setPage(1);
@@ -163,11 +165,12 @@ export default function StudentsPage() {
                   {c.code} · {c.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           ) : null}
-          <select
+          <SearchableSelect
             className={`${SELECT_CLS} !w-auto min-w-[140px]`}
             value={filters.batchId}
+            searchPlaceholder="Search batch..."
             onChange={(e) => {
               setFilters((f) => ({ ...f, batchId: e.target.value }));
               setPage(1);
@@ -179,10 +182,11 @@ export default function StudentsPage() {
                 {b.code}
               </option>
             ))}
-          </select>
-          <select
+          </SearchableSelect>
+          <SearchableSelect
             className={`${SELECT_CLS} !w-auto min-w-[140px]`}
             value={filters.trainerId}
+            searchPlaceholder="Search trainer..."
             onChange={(e) => {
               setFilters((f) => ({ ...f, trainerId: e.target.value }));
               setPage(1);
@@ -194,10 +198,11 @@ export default function StudentsPage() {
                 {t.fullName}
               </option>
             ))}
-          </select>
-          <select
+          </SearchableSelect>
+          <SearchableSelect
             className={`${SELECT_CLS} !w-auto min-w-[160px]`}
             value={filters.sandboxOrgId}
+            searchPlaceholder="Search sandbox..."
             onChange={(e) => {
               setFilters((f) => ({ ...f, sandboxOrgId: e.target.value }));
               setPage(1);
@@ -209,7 +214,7 @@ export default function StudentsPage() {
                 {sb.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {loading ? (

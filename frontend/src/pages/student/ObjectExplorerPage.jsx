@@ -6,6 +6,7 @@ import Card from '../../components/common/Card.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import Tabs from '../../components/common/Tabs.jsx';
 import Icon from '../../components/common/Icon.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import { SkeletonTable } from '../../components/common/Skeleton.jsx';
@@ -268,15 +269,15 @@ export default function ObjectExplorerPage() {
               </form>
             </div>
             <div className="flex gap-2 items-center">
-              <select className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <SearchableSelect className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                 <option value="label">Sort by Label</option>
                 <option value="name">Sort by API Name</option>
                 <option value="custom">Sort by Type</option>
-              </select>
-              <select className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+              </SearchableSelect>
+              <SearchableSelect className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
                 <option value="ASC">ASC</option>
                 <option value="DESC">DESC</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -472,9 +473,10 @@ export default function ObjectExplorerPage() {
                     sub="Field metadata, API types, Required/Nullable/Unique/ExternalID flags, relationships, and picklists"
                     actions={
                       <div className="flex gap-2 flex-wrap">
-                        <select
+                        <SearchableSelect
                           className={`${SELECT_CLS} !w-44 !min-h-[34px] !py-1.5 text-[12.5px]`}
                           value={fieldTypeFilter}
+                          searchPlaceholder="Search data type..."
                           onChange={(e) => {
                             setFieldTypeFilter(e.target.value);
                             setFieldPage(1);
@@ -486,7 +488,7 @@ export default function ObjectExplorerPage() {
                               {t}
                             </option>
                           ))}
-                        </select>
+                        </SearchableSelect>
                         <input
                           type="search"
                           className={`${INPUT_CLS} !w-56 !min-h-[34px] !py-1.5 text-[13px]`}

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Icon from './Icon.jsx';
 import EmptyState from './EmptyState.jsx';
+import SearchableSelect from './SearchableSelect.jsx';
 import { clamp, num, downloadCSV } from '../../utils/format.js';
 import { btnClass, INPUT_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
@@ -139,7 +140,7 @@ export default function DataTable({
             <label className="sr-only" htmlFor={`${tableKey}-f-${f.key}`}>
               {f.label}
             </label>
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-auto min-w-[150px] max-w-[220px]`}
               id={`${tableKey}-f-${f.key}`}
               value={state.f[f.key] || ''}
@@ -153,7 +154,7 @@ export default function DataTable({
                   {o.label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
         ))}
         <div className="ml-auto flex gap-2">

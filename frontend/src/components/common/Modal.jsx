@@ -33,6 +33,7 @@ export default function Modal({
 
     function onKey(e) {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-searchable-select-open="true"]')) return;
         e.stopPropagation();
         onClose();
       } else if (e.key === 'Tab' && bd) {

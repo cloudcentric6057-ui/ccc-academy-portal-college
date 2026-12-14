@@ -5,6 +5,7 @@ import Icon from '../../components/common/Icon.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import FormModal from '../../components/common/FormModal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { StatusBadge } from '../../components/common/Badge.jsx';
 import { coordinatorsService, collegesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -204,9 +205,10 @@ export default function CoordinatorsPage() {
               }}
             />
           </div>
-          <select
+          <SearchableSelect
             className={`${SELECT_CLS} !w-auto min-w-[180px]`}
             value={collegeId}
+            searchPlaceholder="Search college..."
             onChange={(e) => {
               setCollegeId(e.target.value);
               setPage(1);
@@ -218,7 +220,7 @@ export default function CoordinatorsPage() {
                 {c.code} · {c.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {loading ? (

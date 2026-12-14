@@ -3,6 +3,7 @@ import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import Icon from '../../components/common/Icon.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { StatusBadge } from '../../components/common/Badge.jsx';
 import { reportsService, collegesService } from '../../services/portal.service.js';
 import { downloadBlobUrl } from '../../services/api.js';
@@ -38,9 +39,10 @@ export default function ReportsPage() {
 
       {colleges.length > 0 ? (
         <div className="mb-5">
-          <select
+          <SearchableSelect
             className={`${SELECT_CLS} !w-auto min-w-[220px]`}
             value={collegeId}
+            searchPlaceholder="Search college..."
             onChange={(e) => setCollegeId(e.target.value)}
           >
             <option value="">All Colleges</option>
@@ -49,7 +51,7 @@ export default function ReportsPage() {
                 {c.code} · {c.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
       ) : null}
 

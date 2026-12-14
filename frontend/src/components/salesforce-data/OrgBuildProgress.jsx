@@ -1,0 +1,26 @@
+import React from 'react';
+import BuildProgressCard from './BuildProgressCard.jsx';
+import { INITIAL_ORG_BUILD_PROGRESS } from './salesforceDataConfig.js';
+
+export default function OrgBuildProgress({ items = INITIAL_ORG_BUILD_PROGRESS }) {
+  const cards = Array.isArray(items) && items.length > 0 ? items : INITIAL_ORG_BUILD_PROGRESS;
+
+  return (
+    <section className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[var(--shadow-card)] p-6 h-full flex flex-col min-w-0">
+      <div className="mb-5">
+        <h2 className="text-[16px] font-bold tracking-[-0.01em] text-[#1B2124]">
+          Org build progress
+        </h2>
+        <p className="text-[12.5px] text-[#5C6B73] mt-0.5">
+          Declarative configuration you have completed against the curriculum — no code required
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 content-start">
+        {cards.map((card) => (
+          <BuildProgressCard key={card.id || card.title} {...card} />
+        ))}
+      </div>
+    </section>
+  );
+}

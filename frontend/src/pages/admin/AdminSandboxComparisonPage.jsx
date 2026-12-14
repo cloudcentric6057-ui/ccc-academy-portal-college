@@ -8,6 +8,7 @@ import Badge from '../../components/common/Badge.jsx';
 import Tabs from '../../components/common/Tabs.jsx';
 import Icon from '../../components/common/Icon.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { SkeletonTable } from '../../components/common/Skeleton.jsx';
 import { btnClass, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
@@ -187,9 +188,10 @@ export default function AdminSandboxComparisonPage() {
             onChange={setActiveTab}
           />
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={collegeId}
+              searchPlaceholder="Search college..."
               onChange={(e) => {
                 setCollegeId(e.target.value);
                 setBatchId('');
@@ -200,48 +202,52 @@ export default function AdminSandboxComparisonPage() {
               {filterOpts.colleges.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={batchId}
+              searchPlaceholder="Search batch..."
               onChange={(e) => setBatchId(e.target.value)}
             >
               <option value="">All Batches</option>
               {filterOpts.batches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={trainerId}
+              searchPlaceholder="Search trainer..."
               onChange={(e) => setTrainerId(e.target.value)}
             >
               <option value="">All Trainers</option>
               {filterOpts.trainers.map((t) => (
                 <option key={t.id} value={t.id}>{t.fullName}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={studentId}
+              searchPlaceholder="Search student..."
               onChange={(e) => setStudentId(e.target.value)}
             >
               <option value="">All Students</option>
               {(compData.students || []).map((st) => (
                 <option key={st.id} value={st.id}>{st.fullName} ({st.studentId})</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={sandboxId}
+              searchPlaceholder="Search sandbox..."
               onChange={(e) => setSandboxId(e.target.value)}
             >
               <option value="">All Sandboxes</option>
               {filterOpts.sandboxes.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={connectionStatus}
               onChange={(e) => setConnectionStatus(e.target.value)}
@@ -250,10 +256,11 @@ export default function AdminSandboxComparisonPage() {
               <option value="CONNECTED">Connected</option>
               <option value="NEEDS_AUTH">Needs Auth</option>
               <option value="FAILED">Failed</option>
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={moduleGroup}
+              searchPlaceholder="Search module..."
               onChange={(e) => setModuleGroup(e.target.value)}
             >
               <option value="all">Module: All Counts</option>
@@ -262,7 +269,7 @@ export default function AdminSandboxComparisonPage() {
               <option value="automation">Module: Flows & Validation Rules</option>
               <option value="security">Module: Profiles & Perm Sets</option>
               <option value="ui">Module: Tabs, Aura & LWC</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
       </Card>

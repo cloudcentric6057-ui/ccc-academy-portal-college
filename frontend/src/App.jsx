@@ -30,11 +30,19 @@ import SettingsPage from './pages/admin/SettingsPage.jsx';
 import CoordinatorDashboardPage from './pages/coordinator/CoordinatorDashboardPage.jsx';
 import TrainerDashboardPage from './pages/trainer/TrainerDashboardPage.jsx';
 import StudentDashboardPage from './pages/student/StudentDashboardPage.jsx';
+import MySalesforceData from './pages/student/MySalesforceData.jsx';
 import ObjectExplorerPage from './pages/student/ObjectExplorerPage.jsx';
 import RecordsExplorerPage from './pages/student/RecordsExplorerPage.jsx';
 import MetadataExplorerPage from './pages/student/MetadataExplorerPage.jsx';
 import StudentActivityLogsPage from './pages/student/StudentActivityLogsPage.jsx';
+import {
+  StudentPerformancePage,
+  StudentSessionsPage,
+  StudentLeaderboardPage,
+  StudentCertificatePage,
+} from './pages/student/StudentModulePages.jsx';
 import ProfilePage from './pages/shared/ProfilePage.jsx';
+import CertificateVerificationPage from './pages/public/CertificateVerificationPage.jsx';
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const STAFF_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COLLEGE_COORDINATOR', 'TRAINER'];
@@ -111,6 +119,7 @@ export default function App() {
             <Route path="/login/student" element={<LoginPage initialMode="student" />} />
             <Route path="/login/trainer" element={<LoginPage initialMode="trainer" />} />
             <Route path="/login/coordinator" element={<LoginPage initialMode="coordinator" />} />
+            <Route path="/verify-certificate/:certificateId" element={<CertificateVerificationPage />} />
             <Route path="/login/admin" element={<LoginPage initialMode="admin" />} />
             <Route path="/auth/salesforce/callback" element={<OAuthCallbackForwarder />} />
             <Route path="/auth/oauth-complete" element={<OAuthCompleteHandler />} />
@@ -291,6 +300,14 @@ export default function App() {
               }
             />
             <Route
+              path="/student/salesforce-data"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']} title="My Salesforce Data">
+                  <MySalesforceData />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/student/objects"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']} title="Object Explorer">
@@ -327,6 +344,38 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']} title="Recent Salesforce API Request Logs">
                   <StudentActivityLogsPage mode="api-logs" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/student/performance"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']} title="Performance">
+                  <StudentPerformancePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/student/sessions"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']} title="Sessions">
+                  <StudentSessionsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/student/leaderboard"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']} title="Leaderboard">
+                  <StudentLeaderboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/student/certificate"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']} title="Certificate">
+                  <StudentCertificatePage />
                 </ProtectedRoute>
               }
             />

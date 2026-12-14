@@ -1,0 +1,125 @@
+import React, { useEffect, useState } from 'react';
+import { BookOpen, ExternalLink, FileText, Video, X } from 'lucide-react';
+
+const RESOURCE_TABS = [
+  { key: 'readings', label: 'Readings', icon: BookOpen },
+  { key: 'videos', label: 'Videos', icon: Video },
+  { key: 'assignments', label: 'Assignments', icon: FileText },
+];
+
+export default function SessionResourcesModal({ session, initialTab = 'readings', onClose }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab || 'readings');
+  }, [initialTab, session]);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [session, onClose]);
+
+  if (!session) return null;
+
+  const items = session.resources?.[activeTab] || [];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Resources for ${session.title}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div className="bg-white rounded-[18px] border border-[#E7EEF2] shadow-xl w-full max-w-xl overflow-hidden">
+        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#EDF2F5]">
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-bold uppercase tracking-wider text-[#1A6FE0]">
+              Session #{session.sessionNumber} · {session.moduleCode}
+            </div>
+            <h3 className="text-[17px] font-extrabold text-[#1B2124] mt-0.5 truncate">
+              {session.title}
+            </h3>
+            <p className="text-[12px] text-[#5C6B73] mt-0.5">
+              {session.dayOfWeek}, {session.dayNumber} {session.monthLabel} · {session.timeRange} ·{' '}
+              {session.trainerName}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close session resources"
+            className="p-1.5 rounded-[8px] text-[#5C6B73] hover:bg-[#F1F5F9] hover:text-[#1B2124] cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="px-6 pt-4">
+          <div className="inline-flex items-center gap-1 p-1 rounded-[10px] bg-[#EBF2F5]">
+            {RESOURCE_TABS.map(({ key, label, icon: Icon }) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveTab(key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] cursor-pointer transition-all ${
+                    active
+                      ? 'bg-white text-[#1B2124] font-bold shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#4D595E] hover:text-[#1B2124] font-semibold'
+                  }`}
+                >
+                  <Icon size={13.5} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
+          {items.length === 0 ? (
+            <div className="rounded-[12px] border border-dashed border-[#D9E3EA] bg-[#F8FAFC] p-6 text-center text-[13px] text-[#5C6B73]">
+              No {activeTab} uploaded for this session yet.
+            </div>
+          ) : (
+            items.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-[12px] border border-[#E7EEF2] bg-[#FAFCFD] p-4 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-[#1B2124]">{item.title}</div>
+                  {item.duration ? (
+                    <div className="text-[11.5px] font-semibold text-[#1A6FE0] mt-0.5">
+                      {item.duration}
+                    </div>
+                  ) : null}
+                  <p className="text-[12.5px] text-[#5C6B73] mt-1 leading-relaxed">{item.summary}</p>
+                </div>
+                {item.url ? (
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCE8F8] bg-[#F4F8FF] hover:bg-[#E7F1FF] text-[#1A6FE0] text-[12px] font-semibold px-2.5 py-1 shrink-0"
+                  >
+                    <span>Open</span>
+                    <ExternalLink size={12} />
+                  </a>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

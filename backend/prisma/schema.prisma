@@ -171,8 +171,11 @@ model Course {
   updatedAt   DateTime     @updatedAt
   deletedAt   DateTime?
 
-  batches     Batch[]
-  students    Student[]
+  batches                 Batch[]
+  students                Student[]
+  certificateRequirements CertificateRequirement[]
+  certificateTemplates    CertificateTemplate[]
+  certificates            StudentCertificate[]
 
   @@unique([collegeId, code])
   @@index([collegeId])
@@ -251,8 +254,9 @@ model Batch {
   updatedAt        DateTime                   @updatedAt
   deletedAt        DateTime?
 
-  students         Student[]
-  assignments      StudentSandboxAssignment[]
+  students     Student[]
+  assignments  StudentSandboxAssignment[]
+  certificates StudentCertificate[]
 
   @@index([collegeId])
   @@index([trainerId])
@@ -408,9 +412,16 @@ model Student {
   assignments        StudentSandboxAssignment[]
   sessions           StudentSession[]
   oauthStates        OAuthState[]
-  loginHistory       LoginHistory[]
-  auditLogs          AuditLog[]
-  invitations        Invitation[]
+  loginHistory            LoginHistory[]
+  auditLogs               AuditLog[]
+  invitations             Invitation[]
+  trailheadProfile        StudentTrailheadProfile?
+  trailheadBadges         StudentTrailheadBadge[]
+  trailheadCertifications StudentTrailheadCertification[]
+  trailheadSkills         StudentTrailheadSkill[]
+  trailheadSyncLogs       StudentTrailheadSyncLog[]
+  certificate             StudentCertificate?
+  certificateRequirements StudentCertificateRequirement[]
 
   @@unique([assignedSandboxId, salesforceUserId])
   @@index([collegeId])
@@ -705,4 +716,215 @@ model SalesforceApiLog {
   @@index([salesforceOrgId, createdAt])
   @@index([studentId, createdAt])
   @@map("salesforce_api_logs")
+}
+
+model StudentTrailheadProfile {
+  id                   String    @id @default(cuid())
+  studentId            String    @unique
+  student              Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  trailblazerUsername  String    @unique
+  profileUrl           String
+  profileImageUrl      String?
+  profileVisibility    String    @default("PUBLIC")
+  trailheadAccountId   String?
+  currentRank          String?
+  agentblazerStatus    String?
+  totalPoints          Int?
+  totalBadges          Int?
+  totalSuperbadges     Int?
+  totalTrailsCompleted Int?
+  certificationCount   Int?
+  communityStats       Json?
+  verificationStatus   String    @default("CONNECTED")
+  syncStatus           String    @default("MANUAL_IMPORT_ONLY")
+  syncSource           String    @default("AUTHORIZED_IMPORT")
+  syncMessage          String?
+  lastVerifiedAt       DateTime?
+  lastSyncedAt         DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  badges               StudentTrailheadBadge[]
+  certifications       StudentTrailheadCertification[]
+  skills               StudentTrailheadSkill[]
+  syncLogs             StudentTrailheadSyncLog[]
+
+  @@index([trailblazerUsername])
+  @@map("student_trailhead_profiles")
+}
+
+model StudentTrailheadBadge {
+  id               String                  @id @default(cuid())
+  studentId        String
+  student          Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profileId        String
+  profile          StudentTrailheadProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  badgeName        String
+  badgeImageUrl    String?
+  badgeDescription String?
+  badgeCategory    String                  @default("MODULES")
+  pointsAwarded    Int?
+  earnedAt         DateTime?
+  skills           Json?
+  sourceUrl        String?
+  isSuperbadge     Boolean                 @default(false)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@unique([studentId, badgeName])
+  @@index([studentId, earnedAt])
+  @@map("student_trailhead_badges")
+}
+
+model StudentTrailheadCertification {
+  id                       String                  @id @default(cuid())
+  studentId                String
+  student                  Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profileId                String
+  profile                  StudentTrailheadProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  certificationName        String
+  certificationCategory    String
+  certificationImageUrl    String?
+  certificationDescription String?
+  earnedAt                 DateTime?
+  verificationUrl          String?
+  certificationStatus      String?
+  statusAuthorized         Boolean                 @default(false)
+  lastVerifiedAt           DateTime?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@unique([studentId, certificationName])
+  @@index([studentId])
+  @@map("student_trailhead_certifications")
+}
+
+model StudentTrailheadSkill {
+  id                 String                  @id @default(cuid())
+  studentId          String
+  student            Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            StudentTrailheadProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skillName          String
+  skillCategory      String?
+  proficiency        Int?
+  relatedBadgesCount Int?
+  relatedTrailsCount Int?
+  sourceUrl          String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([studentId, skillName])
+  @@index([studentId])
+  @@map("student_trailhead_skills")
+}
+
+model StudentTrailheadSyncLog {
+  id             String                  @id @default(cuid())
+  studentId      String
+  student        Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        StudentTrailheadProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  status         String
+  syncSource     String
+  pointsBefore   Int?
+  pointsAfter    Int?
+  badgesBefore   Int?
+  badgesAfter    Int?
+  newBadgesCount Int                     @default(0)
+  newCertsCount  Int                     @default(0)
+  rankBefore     String?
+  rankAfter      String?
+  message        String?
+  syncedAt       DateTime                @default(now())
+
+  @@index([studentId, syncedAt])
+  @@map("student_trailhead_sync_logs")
+}
+
+model CertificateTemplate {
+  id                    String               @id @default(cuid())
+  programmeId           String?
+  programme             Course?              @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  templateName          String
+  templateConfiguration Json
+  logoPath              String?
+  signaturePath         String?
+  isActive              Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  certificates          StudentCertificate[]
+
+  @@index([programmeId, isActive])
+  @@map("certificate_templates")
+}
+
+model CertificateRequirement {
+  id                  String                          @id @default(cuid())
+  programmeId         String?
+  programme           Course?                         @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  requirementName     String
+  requirementType     String
+  description         String?
+  minimumValue        Float
+  unitLabel           String                          @default("%")
+  isMandatory         Boolean                         @default(true)
+  displayOrder        Int                             @default(1)
+  status              RecordStatus                    @default(ACTIVE)
+  createdAt           DateTime                        @default(now())
+  updatedAt           DateTime                        @updatedAt
+
+  studentRequirements StudentCertificateRequirement[]
+
+  @@index([programmeId, status, displayOrder])
+  @@map("certificate_requirements")
+}
+
+model StudentCertificateRequirement {
+  id                   String                 @id @default(cuid())
+  studentId            String
+  student              Student                @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  requirementId        String
+  requirement          CertificateRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  currentValue         Float?
+  requiredValue        Float
+  completionPercentage Float                  @default(0)
+  requirementStatus    String                 @default("IN_PROGRESS")
+  verifiedAt           DateTime?
+  updatedAt            DateTime               @updatedAt
+
+  @@unique([studentId, requirementId])
+  @@index([studentId])
+  @@map("student_certificate_requirements")
+}
+
+model StudentCertificate {
+  id                String               @id @default(cuid())
+  studentId         String               @unique
+  student           Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  programmeId       String?
+  programme         Course?              @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  batchId           String?
+  batch             Batch?               @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  certificateId     String               @unique
+  certificateStatus String               @default("IN_PROGRESS")
+  eligibilityStatus String               @default("IN_PROGRESS")
+  templateId        String?
+  template          CertificateTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  issueDate         DateTime?
+  expiryDate        DateTime?
+  pdfFilePath       String?
+  verificationUrl   String?
+  requestedAt       DateTime?
+  approvedBy        String?
+  approvedAt        DateTime?
+  rejectionReason   String?
+  revokeReason      String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([certificateId])
+  @@index([certificateStatus])
+  @@map("student_certificates")
 }

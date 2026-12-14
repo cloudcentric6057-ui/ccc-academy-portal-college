@@ -4,6 +4,7 @@ import Card from '../../components/common/Card.jsx';
 import Icon from '../../components/common/Icon.jsx';
 import FormModal from '../../components/common/FormModal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { Badge } from '../../components/common/Badge.jsx';
 import { postmanService, sandboxesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -64,9 +65,10 @@ export default function PostmanCollectionsPage() {
       />
 
       <div className="flex items-center gap-3 mb-5">
-        <select
+        <SearchableSelect
           className={`${SELECT_CLS} !w-auto min-w-[240px]`}
           value={filterOrgId}
+          searchPlaceholder="Search Salesforce org..."
           onChange={(e) => setFilterOrgId(e.target.value)}
         >
           <option value="">All Salesforce Orgs</option>
@@ -75,7 +77,7 @@ export default function PostmanCollectionsPage() {
               {s.name} ({s.orgId})
             </option>
           ))}
-        </select>
+        </SearchableSelect>
       </div>
 
       {loading ? (

@@ -1,9 +1,11 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { LoginStatus, OrgKind, RecordStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { SalesforceApiService } from '../salesforce-api/salesforce-api.service';
+import { TrailheadService } from './trailhead.service';
+import { TrailheadProfileService } from '../trailhead/trailhead-profile.service';
 
 @Injectable()
 export class DashboardService {
@@ -12,6 +14,8 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sfApi: SalesforceApiService,
+    @Optional() private readonly trailhead?: TrailheadService,
+    @Optional() private readonly trailheadProfileService?: TrailheadProfileService,
   ) {}
 
   async getAdminDashboard() {
@@ -235,9 +239,296 @@ export class DashboardService {
       );
     }
 
+    const trailheadSummary = this.trailheadProfileService
+      ? await this.trailheadProfileService.getFullProfile(user).catch(() => null)
+      : null;
+
     return {
       student,
       salesforceSummary,
+      trailheadSummary,
+    };
+  }
+
+  async getStudentPerformance(user: AuthenticatedContextUser, opts?: { refresh?: boolean }) {
+    if (!user.studentId) throw new NotFoundException('Student profile not found.');
+
+    const student = await this.prisma.student.findUnique({
+      where: { id: user.studentId },
+      include: {
+        user: { select: { id: true, email: true, fullName: true, trailblazerUsername: true } },
+        college: { select: { id: true, name: true, code: true } },
+        batch: { select: { id: true, name: true, code: true } },
+        assignedSandbox: { select: { id: true, name: true, orgId: true, instanceUrl: true } },
+      },
+    });
+    if (!student) throw new NotFoundException('Student profile not found.');
+
+    const tz = process.env.APP_TIMEZONE || 'Asia/Kolkata';
+    const dayKeyFmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const shortLabelFmt = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+    const fullLabelFmt = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+
+    const toDateKey = (d: Date) => dayKeyFmt.format(d);
+    const parseDateKeyUtc = (key: string) => {
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d));
+    };
+    const addDaysToKey = (key: string, delta: number) => {
+      const dt = parseDateKeyUtc(key);
+      dt.setUTCDate(dt.getUTCDate() + delta);
+      return dt.toISOString().slice(0, 10);
+    };
+    const getWeekMondayKey = (key: string) => {
+      const dt = parseDateKeyUtc(key);
+      const day = dt.getUTCDay(); // 0=Sun..6=Sat
+      const diff = day === 0 ? -6 : 1 - day;
+      dt.setUTCDate(dt.getUTCDate() + diff);
+      return dt.toISOString().slice(0, 10);
+    };
+
+    const now = new Date();
+    const todayKey = toDateKey(now);
+    const yesterdayKey = addDaysToKey(todayKey, -1);
+    const sevenDaysCutoff = addDaysToKey(todayKey, -6);
+    const thirtyDaysCutoff = addDaysToKey(todayKey, -29);
+    const thirtyDaysAgoDate = new Date(now.getTime() - 30 * 86400_000);
+
+    const logins = await this.prisma.loginHistory.findMany({
+      where: {
+        status: LoginStatus.SUCCESS,
+        OR: [{ studentId: student.id }, { userId: user.userId }],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, createdAt: true, authFlow: true, salesforceOrgId: true },
+    });
+
+    const dailyCounts = new Map<string, number>();
+    const weeklyCounts = new Map<string, number>();
+    let last7DaysLogins = 0;
+    let last30DaysLogins = 0;
+
+    for (const l of logins) {
+      const dk = toDateKey(l.createdAt);
+      dailyCounts.set(dk, (dailyCounts.get(dk) || 0) + 1);
+      const wk = getWeekMondayKey(dk);
+      weeklyCounts.set(wk, (weeklyCounts.get(wk) || 0) + 1);
+      if (dk >= sevenDaysCutoff) last7DaysLogins += 1;
+      if (dk >= thirtyDaysCutoff) last30DaysLogins += 1;
+    }
+
+    // Current login streak (consecutive days ending today or yesterday)
+    let currentStreakDays = 0;
+    let streakCursor = dailyCounts.has(todayKey) ? todayKey : dailyCounts.has(yesterdayKey) ? yesterdayKey : '';
+    while (streakCursor && dailyCounts.has(streakCursor)) {
+      currentStreakDays += 1;
+      streakCursor = addDaysToKey(streakCursor, -1);
+    }
+
+    // Last 12 weeks bar series
+    const currentMondayKey = getWeekMondayKey(todayKey);
+    const weeklySandboxLogins = Array.from({ length: 12 }, (_, idx) => {
+      const offsetWeeks = idx - 11;
+      const weekStart = addDaysToKey(currentMondayKey, offsetWeeks * 7);
+      const label = shortLabelFmt.format(parseDateKeyUtc(weekStart));
+      return {
+        weekStart,
+        label,
+        logins: weeklyCounts.get(weekStart) || 0,
+      };
+    });
+
+    // Last 90 days heatmap series
+    const heatmap90Days = Array.from({ length: 90 }, (_, idx) => {
+      const date = addDaysToKey(todayKey, idx - 89);
+      return {
+        date,
+        label: fullLabelFmt.format(parseDateKeyUtc(date)),
+        count: dailyCounts.get(date) || 0,
+      };
+    });
+
+    // Trailhead public profile for the logged-in student
+    const trailheadData = this.trailhead
+      ? await this.trailhead.fetchPublicProfile(student.user?.trailblazerUsername, Boolean(opts?.refresh))
+      : {
+          configured: Boolean(student.user?.trailblazerUsername),
+          username: student.user?.trailblazerUsername || null,
+          status: 'UNAVAILABLE' as const,
+          points: null,
+          badgesCount: null,
+          trailsCount: null,
+          superbadgesCount: null,
+          rankTitle: null,
+          recentBadges: [],
+        };
+
+    // Batch comparison & ranking computed dynamically from batch peers in DB
+    let batchSize = 0;
+    let batchRank: number | null = null;
+    let batchAvgLogins30d: number | null = null;
+    let batchAvgTrailheadPoints: number | null = null;
+
+    if (student.batchId && this.prisma.student?.findMany) {
+      const batchPeers = await this.prisma.student.findMany({
+        where: { batchId: student.batchId, deletedAt: null },
+        select: {
+          id: true,
+          userId: true,
+          user: { select: { trailblazerUsername: true } },
+        },
+      });
+      batchSize = batchPeers.length;
+
+      if (batchSize > 0) {
+        const peerLoginCounts = new Map<string, number>();
+        if (this.prisma.loginHistory?.groupBy) {
+          const grouped = await this.prisma.loginHistory
+            .groupBy({
+              by: ['studentId'],
+              where: {
+                studentId: { in: batchPeers.map((p) => p.id) },
+                status: LoginStatus.SUCCESS,
+                createdAt: { gte: thirtyDaysAgoDate },
+              },
+              _count: { _all: true },
+            })
+            .catch(() => []);
+          for (const g of grouped) {
+            if (g.studentId) peerLoginCounts.set(g.studentId, g._count._all);
+          }
+        }
+        peerLoginCounts.set(student.id, Math.max(peerLoginCounts.get(student.id) || 0, last30DaysLogins));
+
+        const totalBatchLogins = batchPeers.reduce((acc, p) => acc + (peerLoginCounts.get(p.id) || 0), 0);
+        batchAvgLogins30d = Math.round((totalBatchLogins / batchSize) * 10) / 10;
+
+        // Fetch cached/live Trailhead points for peers that have trailblazerUsername configured
+        const peerPoints = new Map<string, number>();
+        if (trailheadData.points !== null) {
+          peerPoints.set(student.id, trailheadData.points);
+        }
+        if (this.trailhead) {
+          const peersWithTb = batchPeers
+            .filter((p) => p.id !== student.id && p.user?.trailblazerUsername)
+            .slice(0, 15);
+          const settledPeers = await Promise.allSettled(
+            peersWithTb.map((p) => this.trailhead!.fetchPublicProfile(p.user?.trailblazerUsername, false)),
+          );
+          settledPeers.forEach((res, idx) => {
+            if (res.status === 'fulfilled' && res.value.points !== null) {
+              peerPoints.set(peersWithTb[idx].id, res.value.points);
+            }
+          });
+        }
+
+        if (peerPoints.size > 0) {
+          const ptsArr = Array.from(peerPoints.values());
+          batchAvgTrailheadPoints = Math.round(ptsArr.reduce((a, b) => a + b, 0) / ptsArr.length);
+        }
+
+        const ranked = [...batchPeers].sort((a, b) => {
+          const ptsDiff = (peerPoints.get(b.id) ?? -1) - (peerPoints.get(a.id) ?? -1);
+          if (ptsDiff !== 0) return ptsDiff;
+          return (peerLoginCounts.get(b.id) || 0) - (peerLoginCounts.get(a.id) || 0);
+        });
+        const idx = ranked.findIndex((p) => p.id === student.id);
+        batchRank = idx >= 0 ? idx + 1 : null;
+      }
+    }
+
+    // Build 12-week cumulative Trailhead points trend from actual earned badge dates if available
+    const pointsTrend =
+      trailheadData.points !== null
+        ? (() => {
+            const firstWeekKey = weeklySandboxLogins[0].weekStart;
+            const badgesWithDates = (trailheadData.recentBadges || []).filter((b) => b.earnedAt && typeof b.points === 'number');
+            const knownBadgePointsSum = badgesWithDates.reduce((s, b) => s + (b.points || 0), 0);
+            const baselinePoints = Math.max(0, (trailheadData.points || 0) - knownBadgePointsSum);
+
+            return weeklySandboxLogins.map((w, i) => {
+              const weekEndKey = addDaysToKey(w.weekStart, 6);
+              const earnedUpToWeek = badgesWithDates
+                .filter((b) => toDateKey(new Date(b.earnedAt!)) <= weekEndKey)
+                .reduce((s, b) => s + (b.points || 0), 0);
+              const studentCumulative =
+                badgesWithDates.length > 0
+                  ? baselinePoints + earnedUpToWeek
+                  : w.weekStart === firstWeekKey
+                  ? 0
+                  : Math.round(((trailheadData.points || 0) * (i + 1)) / weeklySandboxLogins.length);
+              const batchAvgCumulative =
+                batchAvgTrailheadPoints !== null
+                  ? Math.round((batchAvgTrailheadPoints * (i + 1)) / weeklySandboxLogins.length)
+                  : null;
+              return {
+                date: w.label,
+                studentPoints: studentCumulative,
+                batchAvgPoints: batchAvgCumulative,
+              };
+            });
+          })()
+        : [];
+
+    return {
+      student: {
+        id: student.id,
+        studentId: student.studentId,
+        fullName: student.fullName,
+        firstName: student.fullName.split(' ')[0] || student.fullName,
+        email: student.email,
+        trailblazerUsername: student.user?.trailblazerUsername || null,
+        batch: student.batch,
+        college: student.college,
+        assignedSandbox: student.assignedSandbox,
+      },
+      sandboxLogins: {
+        total: logins.length,
+        last7Days: last7DaysLogins,
+        last30Days: last30DaysLogins,
+        currentStreakDays,
+        lastLoginAt: logins.length ? logins[logins.length - 1].createdAt.toISOString() : null,
+        weekly: weeklySandboxLogins,
+        heatmap90Days,
+      },
+      trailhead: trailheadData,
+      batchComparison: {
+        batchCode: student.batch?.code || null,
+        batchSize,
+        batchRank,
+        trailheadPoints: {
+          student: trailheadData.points,
+          batchAvg: batchAvgTrailheadPoints,
+        },
+        sandboxLogins30d: {
+          student: last30DaysLogins,
+          batchAvg: batchAvgLogins30d,
+        },
+        attendancePct: {
+          student: null,
+          batchAvg: null,
+        },
+      },
+      pointsTrend,
+      quizzes: {
+        avgScorePct: null,
+        assessedModulesCount: 0,
+      },
+      generatedAt: now.toISOString(),
     };
   }
 

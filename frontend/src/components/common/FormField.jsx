@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Icon from './Icon.jsx';
+import SearchableSelect from './SearchableSelect.jsx';
 import { INPUT_CLS, SELECT_CLS } from '../../utils/uiClasses.js';
 
 export default function FormField({
@@ -47,13 +48,13 @@ export default function FormField({
   let control;
   if (type === 'select') {
     control = (
-      <select className={SELECT_CLS} {...commonProps} value={value ?? ''} onChange={(e) => onChange(name, e.target.value)}>
-        {options.map((o) => (
-          <option key={String(o.value)} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <SearchableSelect
+        className={SELECT_CLS}
+        {...commonProps}
+        options={options}
+        value={value ?? ''}
+        onChange={(e) => onChange(name, e.target.value)}
+      />
     );
   } else if (type === 'textarea') {
     control = (

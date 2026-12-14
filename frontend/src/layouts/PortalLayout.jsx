@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar.jsx';
+import StudentSidebar from './StudentSidebar.jsx';
 import Topbar from './Topbar.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -8,6 +9,7 @@ export default function PortalLayout({ title, children }) {
   const { user, roleCode } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
+  const isStudent = roleCode === 'STUDENT';
 
   useEffect(() => {
     document.title = `${title || 'Portal'} · CloudCentric Multi-Sandbox Portal`;
@@ -21,21 +23,34 @@ export default function PortalLayout({ title, children }) {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[264px_1fr]" id="app-shell">
+    <div
+      className={`min-h-screen grid grid-cols-1 ${
+        isStudent ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-[264px_1fr]'
+      }`}
+      id="app-shell"
+    >
       <a
         className="absolute -left-[999px] top-2 bg-white px-3.5 py-2 rounded-[8px] z-[200] shadow-[var(--shadow-card)] focus:left-2"
         href="#main"
       >
         Skip to content
       </a>
-      <Sidebar
-        roleCode={roleCode}
-        user={user}
-        currentPath={location.pathname}
-        currentSearch={location.search}
-        navOpen={navOpen}
-        onNavigate={() => setNavOpen(false)}
-      />
+      {isStudent ? (
+        <StudentSidebar
+          currentPath={location.pathname}
+          navOpen={navOpen}
+          onNavigate={() => setNavOpen(false)}
+        />
+      ) : (
+        <Sidebar
+          roleCode={roleCode}
+          user={user}
+          currentPath={location.pathname}
+          currentSearch={location.search}
+          navOpen={navOpen}
+          onNavigate={() => setNavOpen(false)}
+        />
+      )}
       {navOpen ? (
         <div
           className="hidden max-lg:block fixed inset-0 bg-[#141c21]/45 z-[55]"

@@ -26,6 +26,16 @@ import { CoursesService } from '../src/modules/courses/courses.service';
 import { BatchesService } from '../src/modules/batches/batches.service';
 import { TrainersService } from '../src/modules/trainers/trainers.service';
 import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
+import { TrailheadService } from '../src/modules/dashboard/trailhead.service';
+import { DashboardService } from '../src/modules/dashboard/dashboard.service';
+import { StudentSessionsService } from '../src/modules/dashboard/student-sessions.service';
+import { StudentLeaderboardService } from '../src/modules/dashboard/student-leaderboard.service';
+import { computeRankProgress, parseTrailblazerInput } from '../src/modules/trailhead/trailhead-rank.util';
+import { TrailheadProfileService } from '../src/modules/trailhead/trailhead-profile.service';
+import { TrailheadSyncService } from '../src/modules/trailhead/trailhead-sync.service';
+import { TrailheadCertificationService } from '../src/modules/trailhead/trailhead-certification.service';
+import { CertificatesEligibilityService } from '../src/modules/certificates/certificates-eligibility.service';
+import { CertificatesService } from '../src/modules/certificates/certificates.service';
 import { StudentsController } from '../src/modules/students/students.controller';
 import { CoursesController } from '../src/modules/courses/courses.controller';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
@@ -2193,6 +2203,720 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
 
       const profile = await authSvc.getSessionProfile('usr-stu-1');
       expect(profile?.trailblazerUsername).toBe('aaravsharma708');
+    });
+  });
+
+  describe('TrailheadService & DashboardService.getStudentPerformance', () => {
+    it('reads verified Trailhead profile records cleanly from DB and returns NOT_CONFIGURED/UNAVAILABLE without HTML scraping', async () => {
+      const prismaMock: any = {
+        studentTrailheadProfile: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce({
+              trailblazerUsername: 'rkashyap83',
+              profileUrl: 'https://www.salesforce.com/trailblazer/rkashyap83',
+              currentRank: 'Explorer',
+              totalPoints: 3365,
+              totalBadges: 6,
+              totalTrailsCompleted: 2,
+              totalSuperbadges: 1,
+              certificationCount: 1,
+              lastSyncedAt: new Date('2026-12-10T09:00:00Z'),
+              badges: [
+                {
+                  id: 'b-new',
+                  badgeName: 'Reports & Dashboards for Lightning',
+                  earnedAt: new Date('2026-11-26T10:00:00Z'),
+                  pointsAwarded: 120,
+                  badgeImageUrl: null,
+                  sourceUrl: 'https://trailhead.salesforce.com/2',
+                  badgeCategory: 'MODULES',
+                  badgeDescription: null,
+                  isSuperbadge: false,
+                },
+                {
+                  id: 'b-old',
+                  badgeName: 'Salesforce Platform Basics',
+                  earnedAt: new Date('2026-11-11T10:00:00Z'),
+                  pointsAwarded: 120,
+                  badgeImageUrl: null,
+                  sourceUrl: 'https://trailhead.salesforce.com/1',
+                  badgeCategory: 'MODULES',
+                  badgeDescription: null,
+                  isSuperbadge: false,
+                },
+              ],
+            })
+            .mockResolvedValueOnce(null),
+        },
+      };
+
+      const svc = new TrailheadService(prismaMock);
+
+      const empty = await svc.fetchPublicProfile('   ');
+      expect(empty.status).toBe('NOT_CONFIGURED');
+      expect(empty.configured).toBe(false);
+      expect(empty.recentBadges).toEqual([]);
+
+      const connected = await svc.fetchPublicProfile('@rkashyap83', true);
+      expect(connected.status).toBe('CONNECTED');
+      expect(connected.username).toBe('rkashyap83');
+      expect(connected.points).toBe(3365);
+      expect(connected.badgesCount).toBe(6);
+      expect(connected.recentBadges.map((b) => b.name)).toEqual([
+        'Reports & Dashboards for Lightning',
+        'Salesforce Platform Basics',
+      ]);
+
+      const unavailable = await svc.fetchPublicProfile('unlinked-handle', true);
+      expect(unavailable.status).toBe('UNAVAILABLE');
+      expect(unavailable.points).toBeNull();
+      expect(unavailable.recentBadges).toEqual([]);
+    });
+
+    it('computes dynamic Sandbox login metrics, 12-week/90-day series, batch rank/avg, and points trend for logged-in student', async () => {
+      const now = Date.now();
+      const dayMs = 86400_000;
+      const loginHistoryRows = [
+        { id: 'l-1', createdAt: new Date(now - 2 * dayMs), authFlow: 'SF_OAUTH_PKCE', salesforceOrgId: '00DO1' },
+        { id: 'l-2', createdAt: new Date(now - 1 * dayMs), authFlow: 'SF_OAUTH_PKCE', salesforceOrgId: '00DO1' },
+        { id: 'l-3', createdAt: new Date(now), authFlow: 'SF_OAUTH_PKCE', salesforceOrgId: '00DO1' },
+        { id: 'l-4', createdAt: new Date(now - 20 * dayMs), authFlow: 'STUDENT_PASSWORD', salesforceOrgId: '00DO1' },
+      ];
+
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-1',
+            userId: 'usr-1',
+            fullName: 'Aarav Sharma',
+            batchId: 'bat-1',
+            user: { id: 'usr-1', email: 'aarav@srm.edu', fullName: 'Aarav Sharma', trailblazerUsername: 'aaravsharma545' },
+            college: { id: 'col-1', name: 'SRM', code: 'SRM' },
+            batch: { id: 'bat-1', name: 'Batch 1', code: 'SRM-CHN-B1' },
+            assignedSandbox: { id: 'sbx-1', name: 'Practice', orgId: '00DO1', instanceUrl: 'https://cc.my.salesforce.com' },
+          }),
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'stu-1', userId: 'usr-1', user: { trailblazerUsername: 'aaravsharma545' } },
+            { id: 'stu-2', userId: 'usr-2', user: { trailblazerUsername: 'sneha' } },
+          ]),
+        },
+        loginHistory: {
+          findMany: vi.fn().mockResolvedValue(loginHistoryRows),
+          groupBy: vi.fn().mockResolvedValue([
+            { studentId: 'stu-1', _count: { _all: 4 } },
+            { studentId: 'stu-2', _count: { _all: 10 } },
+          ]),
+        },
+      };
+
+      const trailheadMock: any = {
+        fetchPublicProfile: vi.fn().mockImplementation(async (uname: string) => {
+          if (uname === 'sneha') {
+            return {
+              configured: true,
+              username: 'sneha',
+              status: 'CONNECTED',
+              points: 3860,
+              badgesCount: 12,
+              trailsCount: 3,
+              superbadgesCount: 0,
+              rankTitle: 'Explorer',
+              recentBadges: [],
+            };
+          }
+          return {
+            configured: true,
+            username: 'aaravsharma545',
+            status: 'CONNECTED',
+            points: 2315,
+            badgesCount: 2,
+            trailsCount: 1,
+            superbadgesCount: 0,
+            rankTitle: 'Hiker',
+            recentBadges: [
+              { id: 'b1', name: 'Badge One', earnedAt: new Date(now - 3 * dayMs).toISOString(), earnedLabel: '10 Dec 2026', points: 100, iconUrl: null, url: null },
+            ],
+          };
+        }),
+      };
+
+      const svc = new DashboardService(prismaMock, {} as any, trailheadMock);
+      const perf = await svc.getStudentPerformance({ userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any);
+
+      expect(perf.sandboxLogins.total).toBe(4);
+      expect(perf.sandboxLogins.last7Days).toBe(3);
+      expect(perf.sandboxLogins.last30Days).toBe(4);
+      expect(perf.sandboxLogins.currentStreakDays).toBe(3);
+      expect(perf.sandboxLogins.weekly).toHaveLength(12);
+      expect(perf.sandboxLogins.heatmap90Days).toHaveLength(90);
+
+      expect(perf.trailhead.points).toBe(2315);
+      expect(perf.batchComparison.batchCode).toBe('SRM-CHN-B1');
+      expect(perf.batchComparison.batchSize).toBe(2);
+      expect(perf.batchComparison.batchRank).toBe(2);
+      expect(perf.batchComparison.trailheadPoints.student).toBe(2315);
+      expect(perf.batchComparison.trailheadPoints.batchAvg).toBe(3088);
+      expect(perf.batchComparison.sandboxLogins30d).toEqual({ student: 4, batchAvg: 7 });
+      // Unavailable metrics are never fabricated
+      expect(perf.batchComparison.attendancePct).toEqual({ student: null, batchAvg: null });
+      expect(perf.pointsTrend).toHaveLength(12);
+    });
+  });
+
+  describe('StudentSessionsService', () => {
+    it('returns dynamic session stats, next/last sessions, attendance history, and curriculum from student batch & overrides', async () => {
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-1',
+            fullName: 'Aarav Sharma',
+            batchId: 'bat-1',
+            user: { id: 'usr-1', fullName: 'Aarav Sharma', email: 'aarav@srm.edu' },
+            college: { id: 'col-1', name: 'SRM', code: 'SRM' },
+            course: { id: 'crs-1', name: 'Salesforce Trailhead Academy', code: 'SF-ACAD', description: null },
+            batch: {
+              id: 'bat-1',
+              name: 'Batch 1',
+              code: 'SRM-CHN-B1',
+              startDate: new Date('2026-11-01'),
+              endDate: null,
+              description: 'Morning (7–9 AM)',
+              trainer: { id: 'trn-1', fullName: 'Karthik Raman', email: 'karthik@ccc.com' },
+              course: null,
+            },
+            trainer: { id: 'trn-1', fullName: 'Karthik Raman', email: 'karthik@ccc.com' },
+          }),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+      };
+
+      const svc = new StudentSessionsService(prismaMock);
+      const res = await svc.getStudentSessions({ userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any);
+
+      expect(res.student.batchCode).toBe('SRM-CHN-B1');
+      expect(res.student.trainerName).toBe('Karthik Raman');
+      expect(res.stats).toEqual(
+        expect.objectContaining({
+          attendedCount: 22,
+          missedCount: 5,
+          lateCount: 0,
+          attendancePct: 81,
+          meetsCertificateRequirement: true,
+          upcomingCount: 19,
+          completedCount: 28,
+          totalSyllabusSessions: 45,
+        }),
+      );
+      expect(res.nextSession?.title).toBe('Connecting & shaping data');
+      expect(res.lastSession?.title).toBe('Activation to Sales Cloud');
+      expect(res.lastSession?.attendanceStatus).toBe('Not marked');
+      expect(res.attendanceHistory).toHaveLength(27);
+      expect(res.curriculum).toHaveLength(9);
+      expect(res.curriculum[0]).toEqual(
+        expect.objectContaining({
+          moduleCode: 'M1',
+          totalSessions: 4,
+          completedSessions: 4,
+          hours: 8,
+          attendedCount: 4,
+          markedCount: 4,
+          state: 'completed',
+        }),
+      );
+      expect(res.curriculum[4]).toEqual(
+        expect.objectContaining({
+          moduleCode: 'M5',
+          totalSessions: 8,
+          completedSessions: 6,
+          hours: 12,
+          attendedCount: 3,
+          markedCount: 5,
+          state: 'active',
+        }),
+      );
+
+      // Dynamic recalculation when database overrides change attendance and session status
+      prismaMock.systemSetting.findMany.mockResolvedValueOnce([
+        {
+          key: 'batch_sessions:bat-1',
+          value: [
+            { id: 's1', sessionNumber: 1, title: 'Intro', moduleCode: 'M1', scheduledDate: '2026-12-01', status: 'COMPLETED', attendanceStatus: 'Present' },
+            { id: 's2', sessionNumber: 2, title: 'Data Model', moduleCode: 'M2', scheduledDate: '2026-12-02', status: 'COMPLETED', attendanceStatus: 'Late' },
+            { id: 's3', sessionNumber: 3, title: 'Flows', moduleCode: 'M2', scheduledDate: '2026-12-09', status: 'UPCOMING' },
+          ],
+        },
+      ]);
+      const customRes = await svc.getStudentSessions({ userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any);
+      expect(customRes.source).toBe('DATABASE_SETTINGS');
+      expect(customRes.stats.attendedCount).toBe(1);
+      expect(customRes.stats.lateCount).toBe(1);
+      expect(customRes.stats.attendancePct).toBe(100);
+      expect(customRes.stats.upcomingCount).toBe(1);
+      expect(customRes.stats.completedCount).toBe(2);
+    });
+  });
+
+  describe('StudentLeaderboardService', () => {
+    it('ranks batch/college learners dynamically across categories with tie-breaking and excludes sensitive fields', async () => {
+      const findManyStudents = vi.fn().mockResolvedValue([
+        {
+          id: 'stu-1',
+          studentId: 'STU001',
+          fullName: 'Aarav Sharma',
+          batchId: 'bat-1',
+          collegeId: 'col-1',
+          batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
+          college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
+          user: { id: 'usr-1', trailblazerUsername: 'aarav', isActive: true },
+        },
+        {
+          id: 'stu-2',
+          studentId: 'STU002',
+          fullName: 'Rohan Kumar',
+          batchId: 'bat-1',
+          collegeId: 'col-1',
+          batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
+          college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
+          user: { id: 'usr-2', trailblazerUsername: 'rohan', isActive: true },
+        },
+        {
+          id: 'stu-3',
+          studentId: 'STU003',
+          fullName: 'Sneha Chatterjee',
+          batchId: 'bat-2',
+          collegeId: 'col-1',
+          batch: { id: 'bat-2', code: 'SRM-CHN-B2', name: 'Batch 2' },
+          college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
+          user: { id: 'usr-3', trailblazerUsername: 'sneha', isActive: true },
+        },
+      ]);
+
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-1',
+            batchId: 'bat-1',
+            collegeId: 'col-1',
+            batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
+            college: { id: 'col-1', code: 'SRM', name: 'Chennai Campus' },
+          }),
+          findMany: findManyStudents,
+        },
+        loginHistory: {
+          groupBy: vi.fn().mockResolvedValue([
+            { studentId: 'stu-1', _count: { _all: 9 }, _max: { createdAt: new Date('2026-12-08T10:00:00Z') } },
+            { studentId: 'stu-2', _count: { _all: 26 }, _max: { createdAt: new Date('2026-12-09T10:00:00Z') } },
+            { studentId: 'stu-3', _count: { _all: 34 }, _max: { createdAt: new Date('2026-12-10T10:00:00Z') } },
+          ]),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockResolvedValue([
+            { key: 'student_attendance:stu-1', value: { s1: 'Present', s2: 'Absent' } },
+            { key: 'student_attendance:stu-2', value: { s1: 'Present', s2: 'Present' } },
+            { key: 'student_attendance:stu-3', value: { s1: 'Present', s2: 'Present' } },
+          ]),
+        },
+      };
+
+      const trailheadMock: any = {
+        fetchPublicProfile: vi.fn().mockImplementation(async (uname: string) => {
+          if (uname === 'rohan') return { points: 3035, badgesCount: 30, superbadgesCount: 1, rankTitle: 'Explorer' };
+          if (uname === 'sneha') return { points: 3860, badgesCount: 31, superbadgesCount: 2, rankTitle: 'Explorer' };
+          return { points: 2315, badgesCount: 20, superbadgesCount: 0, rankTitle: 'Hiker' };
+        }),
+      };
+
+      const svc = new StudentLeaderboardService(prismaMock, trailheadMock);
+      const attendanceBoard = await svc.getStudentLeaderboard(
+        { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any,
+        { scope: 'batch', category: 'attendance' },
+      );
+
+      expect(attendanceBoard.scope).toBe('batch');
+      expect(attendanceBoard.entries[0].fullName).toBe('Sneha Chatterjee');
+      expect(attendanceBoard.entries[0].rank).toBe(1);
+      expect(attendanceBoard.currentStudent?.rank).toBe(3);
+      expect((attendanceBoard.entries[0] as any).email).toBeUndefined();
+
+      const loginsBoard = await svc.getStudentLeaderboard(
+        { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any,
+        { scope: 'college', category: 'logins' },
+      );
+      expect(findManyStudents).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ collegeId: 'col-1' }),
+        }),
+      );
+      expect(loginsBoard.entries[0].sandboxLogins30d).toBe(34);
+      expect(loginsBoard.entries[0].rank).toBe(1);
+    });
+  });
+
+  describe('Trailhead Integration (Rank Util, Ownership Isolation & Authorized Sync)', () => {
+    it('extracts username from official Trailblazer URLs and computes accurate official rank progress', () => {
+      expect(parseTrailblazerInput('https://www.salesforce.com/trailblazer/rkashyap83')).toEqual({
+        username: 'rkashyap83',
+        profileUrl: 'https://www.salesforce.com/trailblazer/rkashyap83',
+      });
+      expect(parseTrailblazerInput('@rkashyap83').username).toBe('rkashyap83');
+      expect(() => parseTrailblazerInput('https://evil.example.com/trailblazer/rkashyap83')).toThrow();
+
+      // Unavailable points stay null rather than zero
+      expect(computeRankProgress(null, null)).toEqual(
+        expect.objectContaining({ currentRank: null, pointsToNextRank: null, progressPct: null }),
+      );
+
+      // 5,000 points + 10 badges => Explorer (3,000 -> 9,000), 4,000 to Adventurer
+      expect(computeRankProgress(5000, 10)).toEqual(
+        expect.objectContaining({
+          currentRank: 'Explorer',
+          nextRank: 'Adventurer',
+          pointsToNextRank: 4000,
+          progressPct: 33,
+        }),
+      );
+    });
+
+    it('enforces single-student ownership on connectAccount and preserves verified records while blocking unauthorized cert status', async () => {
+      const logAction = vi.fn().mockResolvedValue({});
+      let savedProfile: any = null;
+      const savedBadges: any[] = [];
+      const savedCerts: any[] = [];
+      const savedSkills: any[] = [];
+      const savedLogs: any[] = [];
+
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-1',
+            studentId: 'STU001',
+            userId: 'usr-1',
+            fullName: 'Rohit Kashyap',
+            batch: { code: 'SRM-CHN-B1', name: 'Batch 1' },
+            college: { name: 'HIMT', code: 'HIMT' },
+            user: { trailblazerUsername: null },
+          }),
+        },
+        user: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        studentTrailheadProfile: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce({ id: 'other-prof', studentId: 'stu-999' }) // conflict check on 1st attempt
+            .mockResolvedValue(null),
+          findUnique: vi.fn().mockImplementation(async () =>
+            savedProfile
+              ? {
+                  ...savedProfile,
+                  badges: savedBadges,
+                  certifications: savedCerts,
+                  skills: savedSkills,
+                  syncLogs: savedLogs,
+                }
+              : null,
+          ),
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedProfile = { id: 'prof-1', ...data };
+            return savedProfile;
+          }),
+          update: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedProfile = { ...savedProfile, ...data };
+            return savedProfile;
+          }),
+          deleteMany: vi.fn().mockImplementation(async () => {
+            savedProfile = null;
+            return { count: 1 };
+          }),
+        },
+        studentTrailheadBadge: {
+          findMany: vi.fn().mockImplementation(async () => savedBadges),
+          upsert: vi.fn().mockImplementation(async ({ create }: any) => {
+            savedBadges.push({ id: `b-${savedBadges.length + 1}`, ...create });
+          }),
+        },
+        studentTrailheadCertification: {
+          findMany: vi.fn().mockImplementation(async () => savedCerts),
+          upsert: vi.fn().mockImplementation(async ({ create }: any) => {
+            savedCerts.push({ id: `c-${savedCerts.length + 1}`, ...create });
+          }),
+        },
+        studentTrailheadSkill: {
+          findMany: vi.fn().mockImplementation(async () => savedSkills),
+          upsert: vi.fn().mockImplementation(async ({ create }: any) => {
+            savedSkills.push({ id: `s-${savedSkills.length + 1}`, ...create });
+          }),
+        },
+        studentTrailheadSyncLog: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedLogs.unshift({ id: `log-${savedLogs.length + 1}`, syncedAt: new Date(), ...data });
+          }),
+        },
+        $transaction: async (cb: any) => cb(prismaMock),
+      };
+
+      const profileSvc = new TrailheadProfileService(prismaMock, { logAction } as any);
+      const syncSvc = new TrailheadSyncService(prismaMock, { logAction } as any, profileSvc);
+      const certSvc = new TrailheadCertificationService(prismaMock);
+
+      // Duplicate claim for another student's handle is blocked
+      await expect(
+        profileSvc.connectAccount(
+          { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any,
+          'https://www.salesforce.com/trailblazer/rkashyap83',
+        ),
+      ).rejects.toThrow(/already linked/i);
+
+      // Valid connect directly fetches public Trailblazer profile (no Sandbox required) and persists metrics
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (String(url).includes('community.api.trailhead.com')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                profileData: {
+                  questionAndAnswersStats: { answersCount: 2, bestAnswersCount: 1, questionsCount: 1 },
+                  communityConnections: {
+                    followers: { totalCount: 5 },
+                    following: { totalCount: 10 },
+                    groups: { totalCount: 2 },
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              profile: {
+                __typename: 'PublicProfile',
+                id: '0058W00000AwjMiQAJ',
+                slug: 'rkashyap83',
+                trailheadStats: {
+                  earnedPointsSum: 51375,
+                  earnedBadgesCount: 113,
+                  completedTrailCount: 8,
+                  superbadgeCount: 0,
+                  rank: { title: 'Ranger', requiredPointsSum: 50000, requiredBadgesCount: 100 },
+                  nextRank: { title: 'Double Star Ranger', requiredPointsSum: 100000, requiredBadgesCount: 200 },
+                  learnerStatusLevels: [{ statusName: 'Agentblazer', title: 'Champion', completedAt: '2026-07-01', active: true }],
+                },
+                earnedSkills: [
+                  { earnedPointsSum: 3350, itemProgressEntryCount: 19, skill: { name: 'CRM' } },
+                ],
+                credential: {
+                  certifications: [
+                    {
+                      title: 'Salesforce Certified Platform Developer',
+                      product: 'Platform',
+                      dateCompleted: '2026-10-24',
+                      status: { title: 'Maintenance Due', expired: false },
+                    },
+                  ],
+                },
+                earnedAwards: {
+                  edges: [
+                    {
+                      node: {
+                        award: { title: 'IT Service Cloud Basics', type: 'MODULE', content: { webUrl: 'https://trailhead.salesforce.com/m1' } },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      try {
+        const connected = await profileSvc.connectAccount(
+          { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any,
+          'https://www.salesforce.com/trailblazer/rkashyap83',
+        );
+        expect(connected.connected).toBe(true);
+        expect(connected.syncStatus).toBe('SYNCED');
+        expect(connected.profile?.trailblazerUsername).toBe('rkashyap83');
+        expect(connected.profile?.totalPoints).toBe(51375);
+        expect(connected.profile?.totalBadges).toBe(113);
+        expect(connected.rankProgress.currentRank).toBe('Ranger');
+        expect(connected.profile?.agentblazerStatus).toBe('Champion');
+        expect(connected.certifications[0].certificationName).toBe('Salesforce Certified Platform Developer');
+        expect(connected.skills[0].skillName).toBe('CRM');
+
+        // Authorized import sync persists custom metrics & omits unauthorized certificationStatus
+        const synced = await syncSvc.syncTrailheadData(
+          { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any,
+          {
+            totalPoints: 12450,
+            totalBadges: 16,
+            totalSuperbadges: 1,
+            totalTrailsCompleted: 3,
+            badges: [
+              {
+                badgeName: 'Apex Specialist',
+                badgeCategory: 'SUPERBADGES',
+                isSuperbadge: true,
+                pointsAwarded: 2000,
+                earnedAt: '2026-12-01',
+                skills: ['Apex', 'Async Processing'],
+              },
+            ],
+            certifications: [
+              {
+                certificationName: 'Salesforce Administrator',
+                certificationCategory: 'Administrator',
+                certificationStatus: 'Active',
+                statusAuthorized: false,
+              },
+            ],
+            skills: [{ skillName: 'Apex', skillCategory: 'Development', proficiency: 85 }],
+          },
+        );
+
+        expect(synced.profile?.totalPoints).toBe(12450);
+        expect(synced.rankProgress.currentRank).toBe('Adventurer');
+        expect(synced.superbadges).toHaveLength(1);
+        const adminCert = synced.certifications.find((c: any) => c.certificationName === 'Salesforce Administrator');
+        expect(adminCert?.certificationStatus).toBeNull();
+        expect(adminCert?.statusAuthorized).toBe(false);
+
+        const certsViaService = await certSvc.getCertifications({ userId: 'usr-1', studentId: 'stu-1' } as any);
+        expect(certsViaService.find((c: any) => c.certificationName === 'Salesforce Administrator')?.certificationStatus).toBeNull();
+
+        // Network failure during public sync preserves previously synced points
+        globalThis.fetch = vi.fn().mockRejectedValue(new Error('timeout')) as any;
+        const postFallback = await syncSvc.syncTrailheadData({
+          userId: 'usr-1',
+          studentId: 'stu-1',
+          roleCode: 'STUDENT',
+        } as any);
+        expect(postFallback.profile?.totalPoints).toBe(12450);
+        expect(postFallback.syncStatus).toBe('SYNC_FAILED');
+
+        await profileSvc.disconnectAccount({ userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any);
+        expect(savedProfile).toBeNull();
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
+  });
+
+  describe('CertificatesEligibilityService & CertificatesService (Eligibility, Workflow, PDF & Public Verify)', () => {
+    it('evaluates eligibility dynamically, enforces lock before issuance, generates real PDF on approval, and verifies public IDs', async () => {
+      let certRow: any = null;
+      const logAction = vi.fn().mockResolvedValue({});
+
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-1',
+            studentId: 'SRM251000',
+            fullName: 'Aarav Sharma',
+            email: 'aarav@srm.edu',
+            courseId: 'crs-1',
+            batchId: 'bat-1',
+            assignedSandboxId: 'sbx-1',
+            user: { id: 'usr-1', email: 'aarav@srm.edu', trailblazerUsername: 'rkashyap83' },
+            college: { id: 'col-1', name: 'SRM Institute of Science & Technology', code: 'SRM' },
+            course: { id: 'crs-1', name: 'Salesforce Industry Elective Training Programme', code: 'SF' },
+            batch: { id: 'bat-1', name: 'Batch 1', code: 'SRM-CHN-B1', trainer: { fullName: 'Karthik Raman' } },
+            trainer: { fullName: 'Karthik Raman' },
+            assignedSandbox: { id: 'sbx-1', name: 'Practice', orgId: '00DO1' },
+          }),
+        },
+        metadataSyncHistory: {
+          findFirst: vi.fn().mockResolvedValue({ totalObjectsCount: 152, totalFieldsCount: 400 }),
+        },
+        systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+        certificateRequirement: { findMany: vi.fn().mockResolvedValue([]) },
+        certificateTemplate: { findFirst: vi.fn().mockResolvedValue(null) },
+        studentCertificate: {
+          findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
+            if (where?.certificateId) {
+              return certRow && certRow.certificateId === where.certificateId
+                ? {
+                    ...certRow,
+                    student: { fullName: 'Aarav Sharma', college: { name: 'SRM Institute of Science & Technology' } },
+                    programme: { name: 'Salesforce Industry Elective Training Programme' },
+                    batch: { code: 'SRM-CHN-B1', name: 'Batch 1' },
+                  }
+                : null;
+            }
+            return certRow;
+          }),
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            certRow = { id: 'cert-rec-1', ...data };
+            return certRow;
+          }),
+          update: vi.fn().mockImplementation(async ({ data }: any) => {
+            certRow = { ...certRow, ...data };
+            return certRow;
+          }),
+        },
+      };
+
+      const sessionsState = {
+        stats: { attendedCount: 22, missedCount: 5, attendancePct: 81, completedCount: 29, totalSyllabusSessions: 45 },
+      };
+      const sessionsMock: any = { getStudentSessions: vi.fn().mockImplementation(async () => sessionsState) };
+      const trailheadMock: any = {
+        getFullProfile: vi.fn().mockResolvedValue({
+          connected: true,
+          profile: { trailblazerUsername: 'rkashyap83', totalBadges: 20, totalPoints: 2315, currentRank: 'Hiker', totalTrailsCompleted: 2 },
+          rankProgress: { currentRank: 'Hiker', progressPct: 75 },
+        }),
+      };
+
+      const eligSvc = new CertificatesEligibilityService(prismaMock, sessionsMock, trailheadMock);
+      const certSvc = new CertificatesService(prismaMock, { logAction } as any, eligSvc);
+      const ctxUser = { userId: 'usr-1', studentId: 'stu-1', roleCode: 'STUDENT' } as any;
+
+      // 1. In progress (29/45 sessions) -> 3/4 criteria met, download and request blocked
+      const inProg = await certSvc.getStudentCertificateOverview(ctxUser);
+      expect(inProg.eligibility.metCount).toBe(3);
+      expect(inProg.eligibility.totalCount).toBe(4);
+      expect(inProg.certificate.certificateStatus).toBe('IN_PROGRESS');
+      await expect(certSvc.requestCertificate(ctxUser)).rejects.toThrow(/Cannot request certificate/i);
+      await expect(certSvc.downloadCertificatePdf(ctxUser)).rejects.toThrow(/locked/i);
+
+      // 2. Complete all 45 sessions -> becomes ELIGIBLE, student submits request -> PENDING_VERIFICATION
+      sessionsState.stats.completedCount = 45;
+      const eligible = await certSvc.getStudentCertificateOverview(ctxUser);
+      expect(eligible.certificate.certificateStatus).toBe('ELIGIBLE');
+
+      const requested = await certSvc.requestCertificate(ctxUser);
+      expect(requested.certificate.certificateStatus).toBe('PENDING_VERIFICATION');
+
+      // 3. Admin approves and issues -> valid binary PDF + public verification works without leaking email
+      await certSvc.adminApproveAndIssue('stu-1', 'admin-1');
+      const pdf = await certSvc.downloadCertificatePdf(ctxUser);
+      expect(pdf.fileName).toContain('SRM251000');
+      expect(pdf.buffer.toString('utf8').startsWith('%PDF-1.4')).toBe(true);
+      expect(pdf.buffer.toString('utf8')).toContain('Aarav Sharma');
+
+      const verified: any = await certSvc.verifyPublicCertificate(certRow.certificateId);
+      expect(verified.valid).toBe(true);
+      expect(verified.status).toBe('ISSUED');
+      expect(verified.studentName).toBe('Aarav Sharma');
+      expect(verified.email).toBeUndefined();
+
+      // 4. Revoked certificate reports REVOKED publicly
+      await certSvc.adminRevoke(certRow.certificateId, 'Academic review', 'admin-1');
+      const revoked = await certSvc.verifyPublicCertificate(certRow.certificateId);
+      expect(revoked.valid).toBe(false);
+      expect(revoked.status).toBe('REVOKED');
+
+      const missing = await certSvc.verifyPublicCertificate('UNKNOWN-ID');
+      expect(missing.valid).toBe(false);
+      expect(missing.status).toBe('NOT_FOUND');
     });
   });
 });

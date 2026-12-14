@@ -669,10 +669,54 @@ export class AuthService {
       );
     }
 
+    if (this.prisma.user.findFirst) {
+      const conflictUser = await this.prisma.user
+        .findFirst({
+          where: {
+            trailblazerUsername: { equals: clean, mode: 'insensitive' },
+            id: { not: userId },
+            deletedAt: null,
+          },
+          select: { id: true },
+        })
+        .catch(() => null);
+      if (conflictUser && conflictUser.id !== userId) {
+        throwFieldError('trailblazerUsername', 'This Trailblazer username is already linked to another user.');
+      }
+    }
+
     await this.prisma.user.update({
       where: { id: userId },
       data: { trailblazerUsername: clean },
     });
+
+    if (this.prisma.student?.findFirst && this.prisma.studentTrailheadProfile?.upsert) {
+      const stu = await this.prisma.student
+        .findFirst({ where: { userId, deletedAt: null }, select: { id: true } })
+        .catch(() => null);
+      if (stu) {
+        await this.prisma.studentTrailheadProfile
+          .upsert({
+            where: { studentId: stu.id },
+            create: {
+              studentId: stu.id,
+              trailblazerUsername: clean,
+              profileUrl: `https://www.salesforce.com/trailblazer/${encodeURIComponent(clean)}`,
+              verificationStatus: 'CONNECTED',
+              syncStatus: 'MANUAL_IMPORT_ONLY',
+              syncSource: 'NONE',
+              lastVerifiedAt: new Date(),
+            },
+            update: {
+              trailblazerUsername: clean,
+              profileUrl: `https://www.salesforce.com/trailblazer/${encodeURIComponent(clean)}`,
+              verificationStatus: 'CONNECTED',
+              lastVerifiedAt: new Date(),
+            },
+          })
+          .catch(() => null);
+      }
+    }
 
     await this.auditLogs.logAction({
       userId,

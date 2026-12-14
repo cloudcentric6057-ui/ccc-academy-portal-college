@@ -9,6 +9,7 @@ import Badge, { StatusBadge, VerificationBadge } from '../../components/common/B
 import Icon from '../../components/common/Icon.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { SkeletonTable } from '../../components/common/Skeleton.jsx';
 import { btnClass, GRID_4, INPUT_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
@@ -165,9 +166,10 @@ export default function AdminSandboxMonitoringPage() {
                 <Icon name="search" size={14} /> Search
               </button>
             </form>
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-44 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortBy}
+              searchPlaceholder="Search sort..."
               onChange={(e) => {
                 setSortBy(e.target.value);
                 setPage(1);
@@ -180,8 +182,8 @@ export default function AdminSandboxMonitoringPage() {
               <option value="sandboxName">Sort: Sandbox Name</option>
               <option value="lastLoginDate">Sort: Last Login</option>
               <option value="lastSyncedAt">Sort: Last Synced</option>
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortDir}
               onChange={(e) => {
@@ -191,13 +193,14 @@ export default function AdminSandboxMonitoringPage() {
             >
               <option value="ASC">ASC</option>
               <option value="DESC">DESC</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={collegeId}
+              searchPlaceholder="Search college..."
               onChange={(e) => {
                 setCollegeId(e.target.value);
                 setBatchId('');
@@ -209,10 +212,11 @@ export default function AdminSandboxMonitoringPage() {
               {opts.colleges.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={batchId}
+              searchPlaceholder="Search batch..."
               onChange={(e) => {
                 setBatchId(e.target.value);
                 setPage(1);
@@ -222,10 +226,11 @@ export default function AdminSandboxMonitoringPage() {
               {filteredBatches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={trainerId}
+              searchPlaceholder="Search trainer..."
               onChange={(e) => {
                 setTrainerId(e.target.value);
                 setPage(1);
@@ -235,10 +240,11 @@ export default function AdminSandboxMonitoringPage() {
               {filteredTrainers.map((t) => (
                 <option key={t.id} value={t.id}>{t.fullName}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={sandboxId}
+              searchPlaceholder="Search sandbox..."
               onChange={(e) => {
                 setSandboxId(e.target.value);
                 setPage(1);
@@ -248,7 +254,7 @@ export default function AdminSandboxMonitoringPage() {
               {opts.sandboxes.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
-            </select>
+            </SearchableSelect>
             <select
               className={`${SELECT_CLS} !min-h-[34px] !py-1 text-[12.5px]`}
               value={connectionStatus}

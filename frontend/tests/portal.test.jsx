@@ -5,6 +5,13 @@ import { act } from 'react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
 
 import { ROLE_LABELS, homePathForRole } from '../src/contexts/AuthContext.jsx';
 import LoginPage from '../src/pages/auth/LoginPage.jsx';
@@ -14,6 +21,12 @@ import ObjectExplorerPage from '../src/pages/student/ObjectExplorerPage.jsx';
 import MetadataExplorerPage from '../src/pages/student/MetadataExplorerPage.jsx';
 import StudentActivityLogsPage from '../src/pages/student/StudentActivityLogsPage.jsx';
 import StudentDashboardPage from '../src/pages/student/StudentDashboardPage.jsx';
+import TrailheadProfile from '../src/components/trailhead/TrailheadProfile.jsx';
+import RecentTrailheadBadges from '../src/components/student-performance/RecentTrailheadBadges.jsx';
+import SearchableSelect from '../src/components/common/SearchableSelect.jsx';
+import RecordsExplorerPage from '../src/pages/student/RecordsExplorerPage.jsx';
+import CertificateVerificationPage from '../src/pages/public/CertificateVerificationPage.jsx';
+import MySalesforceData from '../src/pages/student/MySalesforceData.jsx';
 import AdminSandboxMonitoringPage from '../src/pages/admin/AdminSandboxMonitoringPage.jsx';
 import { ConfirmProvider } from '../src/context/ConfirmContext.jsx';
 import { useGuardedDelete } from '../src/hooks/useGuardedDelete.js';
@@ -21,6 +34,13 @@ import FormModal from '../src/components/common/FormModal.jsx';
 import TrainersPage from '../src/pages/admin/TrainersPage.jsx';
 import CoordinatorsPage from '../src/pages/admin/CoordinatorsPage.jsx';
 import ProfilePage from '../src/pages/shared/ProfilePage.jsx';
+import PortalLayout from '../src/layouts/PortalLayout.jsx';
+import {
+  StudentPerformancePage,
+  StudentSessionsPage,
+  StudentLeaderboardPage,
+  StudentCertificatePage,
+} from '../src/pages/student/StudentModulePages.jsx';
 import { validators } from '../src/utils/formValidators.js';
 import { salesforceService, dashboardService } from '../src/services/portal.service.js';
 
@@ -47,6 +67,19 @@ const mockTrainersCreate = vi.fn();
 const mockCoordinatorsCreate = vi.fn();
 const mockUpdateTrailhead = vi.fn();
 const mockObjectCounts = vi.fn();
+const mockSalesforceSync = vi.fn();
+const mockStudentPerformance = vi.fn();
+const mockStudentSessions = vi.fn();
+const mockStudentLeaderboard = vi.fn();
+const mockTrailheadProfile = vi.fn();
+const mockTrailheadConnect = vi.fn();
+const mockTrailheadSync = vi.fn();
+const mockTrailheadDisconnect = vi.fn();
+const mockCertOverview = vi.fn();
+const mockCertRequest = vi.fn();
+const mockCertDownloadBlob = vi.fn();
+const mockCertVerifyPublic = vi.fn();
+const mockQueryRecords = vi.fn();
 
 vi.mock('../src/contexts/AuthContext.jsx', async (importOriginal) => {
   const actual = await importOriginal();
@@ -110,6 +143,9 @@ vi.mock('../src/services/portal.service.js', () => ({
         recentApiLogs: [{ id: 'api-1', createdAt: '2026-12-02T10:06:00Z', httpMethod: 'GET', endpoint: '/services/data/v66.0/sobjects/', statusCode: 200, success: true, durationMs: 88 }],
       },
     }),
+    studentPerformance: (...args) => mockStudentPerformance(...args),
+    studentSessions: (...args) => mockStudentSessions(...args),
+    studentLeaderboard: (...args) => mockStudentLeaderboard(...args),
   },
   salesforceService: {
     objectCounts: (...args) => mockObjectCounts(...args),
@@ -144,6 +180,8 @@ vi.mock('../src/services/portal.service.js', () => ({
       records: [{ Id: '301000000000001', ApiName: 'Enroll_Flow', Label: 'Enroll Flow', ProcessType: 'AutoLaunchedFlow', TriggerType: 'None', IsActive: true, VersionNumber: 1 }],
     }),
     metadataDetail: vi.fn(),
+    sync: (...args) => mockSalesforceSync(...args),
+    queryRecords: (...args) => mockQueryRecords(...args),
   },
   adminSalesforceService: {
     monitoring: vi.fn().mockResolvedValue({
@@ -177,6 +215,31 @@ vi.mock('../src/services/portal.service.js', () => ({
       filterOptions: { colleges: [], batches: [], trainers: [], sandboxes: [] },
     }),
   },
+  studentTrailheadService: {
+    profile: (...args) => mockTrailheadProfile(...args),
+    connect: (...args) => mockTrailheadConnect(...args),
+    verify: vi.fn().mockResolvedValue({ valid: true }),
+    updateProfile: vi.fn(),
+    disconnect: (...args) => mockTrailheadDisconnect(...args),
+    sync: (...args) => mockTrailheadSync(...args),
+    syncStatus: vi.fn().mockResolvedValue({}),
+    statistics: vi.fn().mockResolvedValue({}),
+    badges: vi.fn().mockResolvedValue([]),
+    superbadges: vi.fn().mockResolvedValue([]),
+    certifications: vi.fn().mockResolvedValue([]),
+    skills: vi.fn().mockResolvedValue([]),
+  },
+  studentCertificateService: {
+    overview: (...args) => mockCertOverview(...args),
+    eligibility: vi.fn(),
+    progress: vi.fn(),
+    requirements: vi.fn(),
+    preview: vi.fn(),
+    status: vi.fn(),
+    request: (...args) => mockCertRequest(...args),
+    downloadBlob: (...args) => mockCertDownloadBlob(...args),
+    verifyPublic: (...args) => mockCertVerifyPublic(...args),
+  },
 }));
 
 describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () => {
@@ -194,6 +257,57 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     mockInitiateStudentLogin.mockReset();
     mockInitiateTrainerLogin.mockReset();
     mockInitiateCoordinatorLogin.mockReset();
+    mockTrailheadProfile.mockReset().mockResolvedValue({ connected: false });
+    mockCertOverview.mockReset().mockResolvedValue({
+      student: {
+        id: 'stu-1',
+        studentCode: 'SRM251000',
+        fullName: 'Aarav Sharma',
+        collegeName: 'SRM Institute of Science & Technology, Chennai Campus',
+        batchCode: 'SRM-CHN-B1',
+        programmeName: 'Salesforce Industry Elective Training Programme',
+      },
+      attendance: { attendancePct: 81, requiredPct: 80, met: true },
+      training: { totalSessions: 45, completedSessions: 29, remainingSessions: 16, completionPercentage: 64 },
+      trailhead: { connected: true, username: 'aarav', badgesCount: 20, progressPct: 80 },
+      eligibility: {
+        status: 'IN_PROGRESS',
+        allMandatoryMet: false,
+        metCount: 3,
+        totalCount: 4,
+        remainingCount: 1,
+        requirements: [
+          {
+            requirementId: 'r1',
+            requirementName: 'Minimum 80% attendance',
+            isMandatory: true,
+            currentLabel: '81%',
+            requiredLabel: '80%+',
+            completionPercentage: 100,
+            status: 'MET',
+          },
+          {
+            requirementId: 'r2',
+            requirementName: 'Programme completion',
+            isMandatory: true,
+            currentLabel: '29 / 45 sessions',
+            requiredLabel: '45 sessions',
+            completionPercentage: 64,
+            status: 'IN_PROGRESS',
+          },
+        ],
+      },
+      certificate: {
+        certificateId: 'CCC-2026-SRM251000',
+        certificateStatus: 'IN_PROGRESS',
+        eligibilityStatus: 'IN_PROGRESS',
+        isUnlocked: false,
+        canRequest: false,
+        canDownload: false,
+        verificationUrl: 'http://localhost:5173/verify-certificate/CCC-2026-SRM251000',
+      },
+      template: { templateName: 'Default', config: {} },
+    });
     mockAuthState.trainerLogin.mockReset();
     mockAuthState.coordinatorLogin.mockReset();
     mockCollegesOptions.mockReset();
@@ -201,6 +315,9 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     mockCoordinatorsCreate.mockReset();
     mockUpdateTrailhead.mockReset();
     mockObjectCounts.mockReset();
+    mockSalesforceSync.mockReset();
+    mockQueryRecords.mockReset();
+    mockQueryRecords.mockRejectedValue(new Error('not mocked'));
     mockObjectCounts.mockResolvedValue({
       sandbox: { id: 'sbx-1', name: 'Student Developer Sandbox', orgId: '00DO100000SlSYfMAN' },
       source: 'CACHE',
@@ -564,7 +681,7 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).not.toContain('Recent Sync & Login Activity');
   });
 
-  it('renders StudentDashboardPage cleanly with all 14 live KPI cards and Sandbox profile', async () => {
+  it('renders redesigned StudentDashboardPage with all 8 stat cards, Recharts login chart, progress, practice org, clickable metadata table, sessions, leaderboard, and OAuth PKCE fallback', async () => {
     vi.mocked(dashboardService.student).mockResolvedValueOnce({
       student: {
         studentId: 'STU90001',
@@ -572,6 +689,8 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
         email: 'amansingh890@gmail.com',
         verificationStatus: 'VERIFIED',
         status: 'ACTIVE',
+        batch: { code: 'SRM-CHN-B1', name: 'Batch 1' },
+        trainer: { fullName: 'Karthik Raman', email: 'karthik@ccc.com' },
         salesforceUsername: 'pradip@cloudcentric.in.coep2',
         assignedSandbox: {
           id: 'sbx-1',
@@ -597,6 +716,7 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
           customObjects: 119,
           sampleObjectName: 'Student__c',
           sampleObjectFields: 23,
+          totalFields: 116,
           apexClasses: 1329,
           apexTriggers: 37,
           validationRules: 92,
@@ -616,16 +736,153 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={['/student/dashboard']}>
-          <StudentDashboardPage />
+          <Routes>
+            <Route path="/student/dashboard" element={<StudentDashboardPage />} />
+            <Route path="/student/sessions" element={<div>Redirected Sessions Tab</div>} />
+            <Route path="/student/leaderboard" element={<div>Redirected Leaderboard Tab</div>} />
+          </Routes>
         </MemoryRouter>,
       );
     });
 
-    expect(container.textContent).toContain('Welcome, Aman Singh');
+    // Welcome banner & Next session
+    expect(container.textContent).toContain('Hi Aman, welcome back');
+    expect(container.textContent).toContain('Connecting & shaping data');
+    expect(container.textContent).toContain('View sessions');
+    expect(container.textContent).toContain('Certificate & eligibility');
+
+    // 8 Statistics cards
+    expect(container.textContent).toContain('Trailhead points');
+    expect(container.textContent).toContain('2,315');
+    expect(container.textContent).toContain('Badges earned');
+    expect(container.textContent).toContain('Sandbox logins (30 days)');
+    expect(container.textContent).toContain('Attendance');
+    expect(container.textContent).toContain('Batch rank');
+    expect(container.textContent).toContain('Salesforce records');
+    expect(container.textContent).toContain('Avg quiz score');
+    expect(container.textContent).toContain('Sandbox login streak');
+
+    // Login chart & Programme progress
+    expect(container.textContent).toContain('My Salesforce Sandbox logins');
+    expect(container.textContent).toContain('Programme progress');
+    expect(container.textContent).toContain('62%');
+
+    // Practice org & Salesforce org metadata
+    expect(container.textContent).toContain('My Salesforce practice org');
+    expect(container.textContent).toContain('Placement_Drive__c');
+    expect(container.textContent).toContain('Alumni_Contact__c');
+    expect(container.textContent).toContain('Training_Feedback__c');
+    expect(container.textContent).toContain('Salesforce org metadata');
     expect(container.textContent).toContain('1707');
     expect(container.textContent).toContain('1329');
-    expect(container.textContent).toContain('Student Developer Sandbox');
-    expect(container.textContent).toContain('Student & Enrollment Profile');
+    expect(container.querySelector('a[href="/student/records"]')?.textContent).toBe('Open data');
+
+    // Clicking All Object List count opens Salesforce Objects Explorer modal
+    const objCountBtn = container.querySelector('button[title="View All Object List"]');
+    expect(objCountBtn?.textContent).toBe('1707');
+    await act(async () => {
+      objCountBtn.click();
+    });
+    expect(container.textContent).toContain('Salesforce Objects Explorer');
+    expect(container.textContent).toContain('Export CSV');
+    expect(container.textContent).toContain('Student__c');
+    await act(async () => {
+      container.querySelector('button[aria-label="Close dialog"]').click();
+    });
+
+    // Clicking Validation Rules count opens Validation Rules modal
+    vi.mocked(salesforceService.metadata).mockResolvedValueOnce({
+      source: 'LIVE',
+      totalSize: 1,
+      records: [{ Id: '03d1', ValidationName: 'Lead_Requires_Email', EntityDefinitionId: 'Lead', Active: true, ErrorMessage: 'Enter an email address.' }],
+    });
+    const valCountBtn = container.querySelector('button[title="View All Validation Rules"]');
+    expect(valCountBtn?.textContent).toBe('92');
+    await act(async () => {
+      valCountBtn.click();
+    });
+    expect(container.textContent).toContain('Validation Rules');
+    expect(container.textContent).toContain('Lead_Requires_Email');
+    await act(async () => {
+      container.querySelector('button[aria-label="Close dialog"]').click();
+    });
+
+    // Upcoming sessions & Leaderboard
+    expect(container.textContent).toContain('Upcoming sessions');
+    expect(container.textContent).toContain('#30 · Calculated fields');
+    expect(container.textContent).toContain('Leaderboard');
+    expect(container.textContent).toContain('Sneha Chatterjee');
+    expect(container.textContent).toContain('3,860');
+
+    // Interactive Certificate modal opens
+    const certBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Certificate & eligibility'),
+    );
+    await act(async () => {
+      certBtn.click();
+    });
+    expect(container.textContent).toContain('Completion Certificate & Eligibility');
+    await act(async () => {
+      container.querySelector('button[aria-label="Close dialog"]').click();
+    });
+
+    // Clicking All sessions redirects directly to /student/sessions (no modal)
+    const allSessionsBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent.trim() === 'All sessions',
+    );
+    await act(async () => {
+      allSessionsBtn.click();
+    });
+    expect(container.textContent).toContain('Redirected Sessions Tab');
+    expect(container.textContent).not.toContain('Batch Sessions ·');
+
+    // Re-render dashboard and verify clicking View all redirects directly to /student/leaderboard (no modal)
+    vi.mocked(dashboardService.student).mockResolvedValueOnce({
+      student: { studentId: 'STU90001', fullName: 'Aman Singh', batch: { code: 'SRM-CHN-B1' } },
+      salesforceSummary: { connected: true, counts: {} },
+    });
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="dash-view-all-lb" initialEntries={['/student/dashboard']}>
+          <Routes>
+            <Route path="/student/dashboard" element={<StudentDashboardPage />} />
+            <Route path="/student/sessions" element={<div>Redirected Sessions Tab</div>} />
+            <Route path="/student/leaderboard" element={<div>Redirected Leaderboard Tab</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    const viewAllLbBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent.trim() === 'View all',
+    );
+    await act(async () => {
+      viewAllLbBtn.click();
+    });
+    expect(container.textContent).toContain('Redirected Leaderboard Tab');
+    expect(container.textContent).not.toContain('Batch Leaderboard ·');
+
+    // Disconnected state preserves OAuth PKCE actions
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    vi.mocked(dashboardService.student).mockResolvedValueOnce({
+      student: { studentId: 'STU90001', fullName: 'Aarav Sharma', batch: { code: 'SRM-CHN-B1' } },
+      salesforceSummary: { connected: false, errorCode: 'VERIFICATION_PENDING' },
+    });
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/student/dashboard']}>
+          <Routes>
+            <Route path="/student/dashboard" element={<StudentDashboardPage />} />
+            <Route path="/student/sessions" element={<div>Redirected Sessions Tab</div>} />
+            <Route path="/student/leaderboard" element={<div>Redirected Leaderboard Tab</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    expect(container.textContent).toContain('Connect via Salesforce PKCE');
+    expect(container.textContent).toContain('Verify Sandbox Identity');
   });
 
   it('renders AdminSandboxMonitoringPage with student-wise Sandbox telemetry and links', async () => {
@@ -1092,5 +1349,1183 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).toContain('Filtered by Object: Student__c');
     expect(container.textContent).toContain('StudentController');
     expect(container.textContent).toContain('StudentSyncBatch');
+  });
+
+  it('renders StudentSidebar in PortalLayout with LEARN & ACCOUNT sections and updates active state dynamically across student routes', async () => {
+    window.scrollTo = vi.fn();
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'STUDENT';
+    mockAuthState.user = {
+      id: 'usr-1',
+      fullName: 'Aarav Sharma',
+      email: 'aarav@srmist.edu.in',
+      studentProfile: {
+        studentId: 'STU90001',
+        batch: { code: 'SRM-CHN-B1', name: 'Batch 1' },
+      },
+    };
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/student/dashboard']}>
+          <Routes>
+            <Route
+              path="/student/dashboard"
+              element={
+                <PortalLayout title="Overview">
+                  <div>Dashboard Main Content</div>
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/student/performance"
+              element={
+                <PortalLayout title="Performance">
+                  <StudentPerformancePage />
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/student/sessions"
+              element={
+                <PortalLayout title="Sessions">
+                  <StudentSessionsPage />
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/student/leaderboard"
+              element={
+                <PortalLayout title="Leaderboard">
+                  <StudentLeaderboardPage />
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/student/certificate"
+              element={
+                <PortalLayout title="Certificate">
+                  <StudentCertificatePage />
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <PortalLayout title="My Profile">
+                  <ProfilePage />
+                </PortalLayout>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    const sidebar = container.querySelector('aside[aria-label="Student Navigation"]');
+    expect(sidebar).not.toBeNull();
+    expect(sidebar.textContent).toContain('LEARN');
+    expect(sidebar.textContent).toContain('ACCOUNT');
+    expect(sidebar.textContent).toContain('Dashboard');
+    expect(sidebar.textContent).toContain('My Salesforce Data');
+    expect(sidebar.textContent).toContain('Performance');
+    expect(sidebar.textContent).toContain('Sessions');
+    expect(sidebar.textContent).toContain('Leaderboard');
+    expect(sidebar.textContent).toContain('Certificate');
+    expect(sidebar.textContent).toContain('My Profile');
+
+    expect(sidebar.querySelector('nav a[href="/student/dashboard"]')?.getAttribute('aria-current')).toBe('page');
+
+    // Navigate to Sessions and verify active link updates
+    const sessionsLink = sidebar.querySelector('nav a[href="/student/sessions"]');
+    await act(async () => {
+      sessionsLink.click();
+    });
+    expect(sidebar.querySelector('nav a[href="/student/sessions"]')?.getAttribute('aria-current')).toBe('page');
+    expect(sidebar.querySelector('nav a[href="/student/dashboard"]')?.getAttribute('aria-current')).toBeNull();
+    expect(container.textContent).toContain('Sessions attended');
+    expect(container.textContent).toContain('Next session');
+
+    // Navigate to Certificate
+    const certLink = sidebar.querySelector('nav a[href="/student/certificate"]');
+    await act(async () => {
+      certLink.click();
+    });
+    expect(sidebar.querySelector('nav a[href="/student/certificate"]')?.getAttribute('aria-current')).toBe('page');
+    expect(container.textContent).toContain('Eligibility criteria');
+
+    // Navigate to My Profile
+    const profileLink = sidebar.querySelector('nav a[href="/profile"]');
+    await act(async () => {
+      profileLink.click();
+    });
+    expect(sidebar.querySelector('nav a[href="/profile"]')?.getAttribute('aria-current')).toBe('page');
+    expect(container.textContent).toContain('Trailhead & Salesforce');
+  });
+
+  it('renders MySalesforceData page with 6 stat cards, Practice org, 9 object bars, 8 build progress cards, Open practice org, and Refresh data', async () => {
+    const origOpen = window.open;
+    const openSpy = vi.fn();
+    window.open = openSpy;
+
+    vi.mocked(dashboardService.student).mockResolvedValueOnce({
+      student: {
+        studentId: 'STU90001',
+        fullName: 'Aarav Sharma',
+        salesforceUsername: 'aarav.sharma.tbiz@cc-practice.org',
+        salesforceUserId: '005DVB5TKK5VG78YBG',
+        assignedSandbox: {
+          id: 'sbx-1',
+          name: 'Practice Org',
+          orgId: '00DHZHZQQJHTJUHCW1',
+          instanceUrl: 'https://cc-practice.my.salesforce.com',
+        },
+      },
+      salesforceSummary: {
+        connected: true,
+        source: 'CACHE',
+        syncedAt: new Date(Date.now() - 3600_000).toISOString(),
+        counts: { flows: 4, permissionSets: 3 },
+      },
+    });
+    mockQueryRecords.mockImplementation(async (apiName) => {
+      if (apiName === 'Lead') return { total: 36 };
+      if (apiName === 'Account') return { total: 12 };
+      throw new Error('optional custom object');
+    });
+    mockSalesforceSync.mockResolvedValueOnce({
+      source: 'LIVE',
+      syncStatus: 'SUCCESS',
+      syncedAt: new Date().toISOString(),
+      counts: { flows: 5, permissionSets: 4 },
+    });
+
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={['/student/salesforce-data']}>
+            <MySalesforceData />
+          </MemoryRouter>,
+        );
+      });
+
+      expect(container.textContent).toContain('My Salesforce data');
+      expect(container.textContent).toContain('Everything you have built in your Trailhead-aligned practice org');
+      expect(container.textContent).toContain('Open practice org');
+      expect(container.textContent).toContain('Refresh data');
+
+      // 6 statistics cards
+      expect(container.textContent).toContain('Leads');
+      expect(container.textContent).toContain('Accounts');
+      expect(container.textContent).toContain('Contacts');
+      expect(container.textContent).toContain('Opportunities');
+      expect(container.textContent).toContain('Cases');
+      expect(container.textContent).toContain('Custom objects');
+      expect(container.textContent).toContain('49');
+
+      // Practice org card
+      expect(container.textContent).toContain('Practice org');
+      expect(container.textContent).toContain('Synced');
+      expect(container.textContent).toContain('aarav.sharma.tbiz@cc-practice.org');
+      expect(container.textContent).toContain('00DHZHZQQJHTJUHCW1');
+      expect(container.textContent).toContain('005DVB5TKK5VG78YBG');
+
+      // Records by object (including custom API names)
+      expect(container.textContent).toContain('Records by object');
+      expect(container.textContent).toContain('Placement_Drive__c');
+      expect(container.textContent).toContain('Alumni_Contact__c');
+      expect(container.textContent).toContain('Training_Feedback__c');
+
+      // Org build progress (8 cards)
+      expect(container.textContent).toContain('Org build progress');
+      expect(container.textContent).toContain('Custom objects & fields');
+      expect(container.textContent).toContain('Flows & automations');
+      expect(container.textContent).toContain('Permission sets');
+      expect(container.textContent).toContain('Reports');
+      expect(container.textContent).toContain('Sales process & Path');
+      expect(container.textContent).toContain('Data Cloud segments');
+      expect(container.textContent).toContain('Dashboards');
+      expect(container.textContent).toContain('Agentforce agents');
+
+      // Open practice org opens connected instanceUrl in new tab
+      const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Open practice org'),
+      );
+      await act(async () => {
+        openBtn.click();
+      });
+      expect(openSpy).toHaveBeenCalledWith('https://cc-practice.my.salesforce.com', '_blank', 'noopener,noreferrer');
+
+      // Refresh data calls salesforceService.sync
+      const refreshBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Refresh data'),
+      );
+      await act(async () => {
+        refreshBtn.click();
+      });
+      expect(mockSalesforceSync).toHaveBeenCalled();
+    } finally {
+      window.open = origOpen;
+    }
+  });
+
+  it('renders StudentPerformance with dynamic metrics, batch comparisons, 90-day heatmap, Trailhead badges, and error/retry flow', async () => {
+    const samplePerf = {
+      student: {
+        id: 'stu-1',
+        fullName: 'Aarav Sharma',
+        firstName: 'Aarav',
+        batchCode: 'SRM-CHN-B1',
+        trailblazerUsername: 'aaravsharma545',
+      },
+      sandboxLogins: {
+        total: 46,
+        last7Days: 0,
+        last30Days: 9,
+        currentStreakDays: 0,
+        lastLoginAt: '2026-12-01T10:00:00Z',
+        weekly: [
+          { weekStart: '2026-09-21', label: '21 Sep', logins: 0 },
+          { weekStart: '2026-09-28', label: '28 Sep', logins: 3 },
+          { weekStart: '2026-10-05', label: '5 Oct', logins: 7 },
+        ],
+        heatmap90Days: Array.from({ length: 90 }, (_, idx) => {
+          const dt = new Date(Date.UTC(2026, 8, 10 + idx));
+          return {
+            date: dt.toISOString().slice(0, 10),
+            label: `${dt.getUTCDate()} Nov 2026`,
+            count: idx === 89 ? 3 : idx % 5 === 0 ? 1 : 0,
+          };
+        }),
+      },
+      trailhead: {
+        configured: true,
+        username: 'aaravsharma545',
+        status: 'CONNECTED',
+        points: 3365,
+        badgesCount: 6,
+        trailsCount: 2,
+        superbadgesCount: 0,
+        rankTitle: 'Explorer',
+        recentBadges: [
+          { id: 'b-1', name: 'Reports & Dashboards for Lightning', earnedAt: '2026-11-26T00:00:00Z', earnedLabel: '26 Nov 2026', points: 120 },
+          { id: 'b-2', name: 'Data Security', earnedAt: '2026-11-22T00:00:00Z', earnedLabel: '22 Nov 2026', points: 130 },
+        ],
+      },
+      batchComparison: {
+        batchCode: 'SRM-CHN-B1',
+        batchSize: 42,
+        batchRank: 30,
+        trailheadPoints: { student: 3365, batchAvg: 3862 },
+        sandboxLogins30d: { student: 9, batchAvg: 15 },
+        attendancePct: { student: 80, batchAvg: 86 },
+      },
+      pointsTrend: [
+        { weekStart: '2026-09-21', label: '21 Sep', studentPoints: 0, batchAvgPoints: 0 },
+        { weekStart: '2026-11-16', label: '16 Nov', studentPoints: 2100, batchAvgPoints: 2600 },
+        { weekStart: '2026-11-30', label: '30 Nov', studentPoints: 3365, batchAvgPoints: 3862 },
+      ],
+      quizzes: { avgScorePct: null, modulesAssessed: null },
+      generatedAt: '2026-12-08T10:00:00Z',
+    };
+
+    // 1. Error then retry flow
+    mockStudentPerformance.mockRejectedValueOnce(new Error('Performance API offline'));
+    mockStudentPerformance.mockResolvedValue(samplePerf);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StudentPerformancePage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Unable to load Performance');
+    expect(container.textContent).toContain('Performance API offline');
+
+    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Retry'),
+    );
+    await act(async () => {
+      retryBtn.click();
+    });
+
+    expect(container.textContent).toContain('My performance');
+    expect(container.textContent).toContain('Total Sandbox logins');
+    expect(container.textContent).toContain('46');
+    expect(container.textContent).toContain('0d');
+    expect(container.textContent).toContain('#30');
+    expect(container.textContent).toContain('Weekly Sandbox logins');
+    expect(container.textContent).toContain('You vs batch average');
+    expect(container.textContent).toContain('Green means you are ahead of the batch average.');
+    expect(container.textContent).toContain('Sandbox login heatmap');
+    expect(container.textContent).toContain('None');
+    expect(container.textContent).toContain('Many');
+    expect(container.textContent).toContain('Trailhead points trend');
+    expect(container.textContent).toContain('Batch average');
+    expect(container.textContent).toContain('Recent Trailhead badges');
+    expect(container.textContent).toContain('@aaravsharma545');
+    expect(container.textContent).toContain('Reports & Dashboards for Lightning');
+    expect(container.textContent).toContain('+120');
+  });
+
+  it('renders StudentSessions with 4 stats cards, next/last sessions, 4 listing tabs, and interactive resources modal', async () => {
+    const sampleSessions = {
+      student: {
+        id: 'stu-1',
+        fullName: 'Aarav Sharma',
+        batchCode: 'SRM-CHN-B1',
+        scheduleLabel: 'Morning (7–9 AM)',
+        trainerName: 'Karthik Raman',
+      },
+      stats: {
+        attendedCount: 22,
+        missedCount: 5,
+        lateCount: 0,
+        markedCount: 27,
+        attendancePct: 81,
+        meetsCertificateRequirement: true,
+        upcomingCount: 19,
+        completedCount: 28,
+        totalSyllabusSessions: 45,
+      },
+      nextSession: {
+        id: 'sess-29',
+        sessionNumber: 29,
+        title: 'Connecting & shaping data',
+        moduleCode: 'M6',
+        moduleName: 'Module 6 · Data Analytics & Visualization',
+        scheduledDate: '2026-12-09',
+        dayNumber: '9',
+        monthLabel: 'DEC',
+        dayOfWeek: 'Wed',
+        timeRange: '7:00 AM–9:00 AM',
+        mode: 'On-campus',
+        trainerName: 'Karthik Raman',
+        status: 'UPCOMING',
+        attendanceStatus: 'Not marked',
+        resources: {
+          readings: [{ id: 'r1', title: 'Shaping Data Study Guide', type: 'readings', duration: '12 min read', summary: 'Data prep notes.' }],
+          videos: [{ id: 'v1', title: 'Session #29 Walkthrough', type: 'videos', duration: '42 min', summary: 'Demo video.' }],
+          assignments: [{ id: 'a1', title: 'Hands-on Lab #29', type: 'assignments', duration: 'Due next session', summary: 'Sandbox exercise.' }],
+        },
+      },
+      lastSession: {
+        id: 'sess-28',
+        sessionNumber: 28,
+        title: 'Activation to Sales Cloud',
+        moduleCode: 'M5',
+        moduleName: 'Module 5 · Data Cloud — Enterprise Data & BI',
+        scheduledDate: '2026-12-08',
+        dayNumber: '8',
+        monthLabel: 'DEC',
+        dayOfWeek: 'Tue',
+        timeRange: '7:00 AM–9:00 AM',
+        mode: 'On-campus',
+        trainerName: 'Karthik Raman',
+        status: 'COMPLETED',
+        attendanceStatus: 'Not marked',
+        resources: { readings: [], videos: [], assignments: [] },
+      },
+      upcoming: Array.from({ length: 19 }, (_, idx) => ({
+        id: `sess-${29 + idx}`,
+        sessionNumber: 29 + idx,
+        title: idx === 0 ? 'Connecting & shaping data' : idx === 1 ? 'Calculated fields' : `Session Topic ${idx + 1}`,
+        moduleCode: idx < 6 ? 'M6' : 'M7',
+        moduleName: idx < 6 ? 'Module 6 · Data Analytics & Visualization' : 'Module 7 · Agentforce',
+        scheduledDate: `2026-12-${String(9 + idx).padStart(2, '0')}`,
+        dayNumber: String(9 + idx),
+        monthLabel: 'DEC',
+        dayOfWeek: 'Wed',
+        timeRange: '7:00 AM–9:00 AM',
+        mode: 'On-campus',
+        trainerName: 'Karthik Raman',
+        status: 'UPCOMING',
+        attendanceStatus: 'Not marked',
+        resources: {
+          readings: [{ id: `r-${idx}`, title: 'Reading Guide', type: 'readings', duration: '10 min', summary: 'Guide summary' }],
+          videos: [],
+          assignments: [],
+        },
+      })),
+      completed: [
+        {
+          id: 'sess-28',
+          sessionNumber: 28,
+          title: 'Activation to Sales Cloud',
+          moduleCode: 'M5',
+          moduleName: 'Module 5 · Data Cloud — Enterprise Data & BI',
+          scheduledDate: '2026-12-08',
+          dayNumber: '8',
+          monthLabel: 'DEC',
+          dayOfWeek: 'Tue',
+          timeRange: '7:00 AM–9:00 AM',
+          trainerName: 'Karthik Raman',
+          status: 'COMPLETED',
+          attendanceStatus: 'Not marked',
+          resources: { readings: [], videos: [], assignments: [] },
+        },
+      ],
+      attendanceHistory: [
+        {
+          id: 'sess-27',
+          sessionNumber: 27,
+          title: 'Calculated insights & segments',
+          moduleCode: 'M5',
+          dayNumber: '7',
+          monthLabel: 'DEC',
+          dayOfWeek: 'Mon',
+          fullDateLabel: 'Mon, 7 Dec 2026',
+          trainerName: 'Karthik Raman',
+          attendanceStatus: 'Absent',
+        },
+      ],
+      curriculum: [
+        {
+          moduleCode: 'M1',
+          moduleName: 'Module 1 · Salesforce Platform Foundations',
+          subtitle: 'Platform architecture & CRM fundamentals · Salesforce Certified Associate',
+          totalSessions: 4,
+          completedSessions: 4,
+          upcomingSessions: 0,
+          hours: 8,
+          attendedCount: 4,
+          markedCount: 4,
+          state: 'completed',
+          sessions: [],
+        },
+        {
+          moduleCode: 'M6',
+          moduleName: 'Module 6 · Data Analytics & Visualization',
+          subtitle: 'Dashboards, calculations, data storytelling · Tableau Desktop Specialist',
+          totalSessions: 5,
+          completedSessions: 0,
+          upcomingSessions: 5,
+          hours: 10,
+          attendedCount: 0,
+          markedCount: 0,
+          state: 'active',
+          sessions: [],
+        },
+      ],
+    };
+
+    mockStudentSessions.mockResolvedValue(sampleSessions);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StudentSessionsPage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Sessions');
+    expect(container.textContent).toContain('SRM-CHN-B1 · Morning (7–9 AM) · Trainer Karthik Raman');
+    expect(container.textContent).toContain('Sessions attended');
+    expect(container.textContent).toContain('22');
+    expect(container.textContent).toContain('5 missed · 0 late');
+    expect(container.textContent).toContain('81%');
+    expect(container.textContent).toContain('Meets 80%+ certificate requirement');
+    expect(container.textContent).toContain('Next session');
+    expect(container.textContent).toContain('Connecting & shaping data');
+    expect(container.textContent).toContain('Last session');
+    expect(container.textContent).toContain('Activation to Sales Cloud');
+    expect(container.textContent).toContain('Upcoming (19)');
+    expect(container.textContent).toContain('Showing 1–10 of 19 upcoming sessions');
+    expect(container.textContent).toContain('#29 · Connecting & shaping data');
+    expect(container.textContent).toContain('#38 · Session Topic 10');
+    expect(container.textContent).not.toContain('#39 · Session Topic 11');
+
+    const nextUpcomingBtn = container.querySelector('button[aria-label="Next upcoming sessions page"]');
+    expect(nextUpcomingBtn).not.toBeNull();
+    await act(async () => {
+      nextUpcomingBtn.click();
+    });
+    expect(container.textContent).toContain('Showing 11–19 of 19 upcoming sessions');
+    expect(container.textContent).toContain('#39 · Session Topic 11');
+    expect(container.textContent).not.toContain('#29 · Connecting & shaping data');
+
+    // Click Readings button on Next session to open resources modal
+    const readingsBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.trim() === 'Readings',
+    );
+    await act(async () => {
+      readingsBtn.click();
+    });
+    expect(container.textContent).toContain('Shaping Data Study Guide');
+
+    // Switch resource tab inside modal to Videos
+    const videosTab = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) =>
+      b.textContent.trim() === 'Videos',
+    );
+    await act(async () => {
+      videosTab.click();
+    });
+    expect(container.textContent).toContain('Session #29 Walkthrough');
+
+    // Close modal and switch main listing tab to Attendance history
+    const closeModalBtn = document.querySelector('button[aria-label="Close session resources"]');
+    await act(async () => {
+      closeModalBtn.click();
+    });
+    // Switch to Completed tab and verify rendered session row
+    const compTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Completed (1)'),
+    );
+    await act(async () => {
+      compTabBtn.click();
+    });
+    expect(container.textContent).toContain('#28 · Activation to Sales Cloud');
+
+    // Switch main listing tab to Attendance history
+    const attTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Attendance history (1)'),
+    );
+    await act(async () => {
+      attTabBtn.click();
+    });
+    expect(container.textContent).toContain('Mon, 7 Dec 2026');
+    expect(container.textContent).toContain('#27 · Calculated insights & segments');
+
+    // Switch to Curriculum tab
+    const curTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.trim() === 'Curriculum',
+    );
+    await act(async () => {
+      curTabBtn.click();
+    });
+    expect(container.textContent).toContain('Module 1 · Salesforce Platform Foundations');
+    expect(container.textContent).toContain('4/4 sessions · 8 hrs · attended 4/4');
+    expect(container.textContent).toContain('Module 6 · Data Analytics & Visualization');
+    expect(container.textContent).toContain('0/5 sessions · 10 hrs');
+
+    // Verify Completed and Attendance history tabs paginate 10 records at a time when >10 exist
+    const paginatedSessions = {
+      ...sampleSessions,
+      completed: Array.from({ length: 12 }, (_, idx) => ({
+        id: `comp-${idx + 1}`,
+        sessionNumber: 28 - idx,
+        title: `Completed Session ${28 - idx}`,
+        moduleCode: 'M5',
+        dayNumber: String(8 - (idx % 7)),
+        monthLabel: 'DEC',
+        dayOfWeek: 'Tue',
+        timeRange: '7:00 AM–9:00 AM',
+        trainerName: 'Karthik Raman',
+        status: 'COMPLETED',
+        attendanceStatus: 'Present',
+        resources: { readings: [], videos: [], assignments: [] },
+      })),
+      attendanceHistory: Array.from({ length: 13 }, (_, idx) => ({
+        id: `att-${idx + 1}`,
+        sessionNumber: 27 - idx,
+        title: `Attendance Session ${27 - idx}`,
+        moduleCode: 'M5',
+        dayNumber: String(7 - (idx % 6)),
+        monthLabel: 'DEC',
+        dayOfWeek: 'Mon',
+        fullDateLabel: `Mon, ${7 + idx} Nov 2026`,
+        trainerName: 'Karthik Raman',
+        attendanceStatus: idx % 2 === 0 ? 'Present' : 'Absent',
+      })),
+    };
+    mockStudentSessions.mockResolvedValue(paginatedSessions);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="sessions-paginated-tabs">
+          <StudentSessionsPage />
+        </MemoryRouter>,
+      );
+    });
+
+    const comp12Btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Completed (12)'),
+    );
+    await act(async () => {
+      comp12Btn.click();
+    });
+    expect(container.textContent).toContain('Showing 1–10 of 12 completed sessions');
+    expect(container.textContent).toContain('#28 · Completed Session 28');
+    expect(container.textContent).not.toContain('#17 · Completed Session 17');
+
+    const nextCompBtn = container.querySelector('button[aria-label="Next completed sessions page"]');
+    await act(async () => {
+      nextCompBtn.click();
+    });
+    expect(container.textContent).toContain('Showing 11–12 of 12 completed sessions');
+    expect(container.textContent).toContain('#17 · Completed Session 17');
+
+    const att13Btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Attendance history (13)'),
+    );
+    await act(async () => {
+      att13Btn.click();
+    });
+    expect(container.textContent).toContain('Showing 1–10 of 13 attendance records');
+    expect(container.textContent).toContain('#27 · Attendance Session 27');
+    expect(container.textContent).not.toContain('#15 · Attendance Session 15');
+
+    const nextAttBtn = container.querySelector('button[aria-label="Next attendance records page"]');
+    await act(async () => {
+      nextAttBtn.click();
+    });
+    expect(container.textContent).toContain('Showing 11–13 of 13 attendance records');
+    expect(container.textContent).toContain('#15 · Attendance Session 15');
+  });
+
+  it('renders StudentLeaderboard with 4 categories, batch/college scope, podium, dynamic columns, search, pagination, CSV export, and retry', async () => {
+    const sampleEntries = Array.from({ length: 18 }, (_, i) => ({
+      studentId: `stu-${i + 1}`,
+      studentCode: `STU${String(i + 1).padStart(3, '0')}`,
+      fullName:
+        i === 0
+          ? 'Rohan Kumar'
+          : i === 1
+          ? 'Aditya Naidu'
+          : i === 2
+          ? 'Harsh Pandey'
+          : i === 17
+          ? 'Aarav Sharma'
+          : `Learner ${i + 1}`,
+      initials: i === 0 ? 'RK' : i === 1 ? 'AN' : i === 2 ? 'HP' : i === 17 ? 'AS' : `L${i + 1}`,
+      collegeName: 'Chennai Campus',
+      batchCode: 'SRM-CHN-B1',
+      isCurrentUser: i === 17,
+      attendancePct: i < 3 ? 100 : Math.max(70, 96 - i),
+      totalSessions: 27,
+      sessionsAttended: i < 3 ? 27 : 24,
+      sandboxLogins30d: 35 - i,
+      totalSandboxLogins: 50 - i,
+      lastSandboxLoginAt: '2026-12-09T10:00:00Z',
+      trailheadPoints: i === 1 ? 3200 : i === 0 ? 3035 : 2900 - i * 20,
+      trailheadRank: i < 10 ? 'Explorer' : 'Hiker',
+      badgesCount: i === 0 ? 30 : 28 - i,
+      superbadgesCount: i === 0 ? 2 : 0,
+    }));
+
+    mockStudentLeaderboard.mockRejectedValueOnce(new Error('Leaderboard service offline'));
+    mockStudentLeaderboard.mockImplementation(async ({ scope = 'batch' } = {}) => ({
+      scope,
+      category: 'attendance',
+      totalRanked: scope === 'college' ? 64 : 18,
+      entries: sampleEntries,
+    }));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StudentLeaderboardPage />
+        </MemoryRouter>,
+      );
+    });
+
+    // Error & Retry state
+    expect(container.textContent).toContain('Unable to load Leaderboard');
+    expect(container.textContent).toContain('Leaderboard service offline');
+    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Retry'),
+    );
+    await act(async () => {
+      retryBtn.click();
+    });
+
+    expect(container.textContent).toContain('Leaderboard');
+    expect(container.textContent).toContain('You are ranked #18 of 18 on attendance % (79%).');
+    expect(container.textContent).toContain('Rohan Kumar');
+    expect(container.textContent).toContain('Aditya Naidu');
+    expect(container.textContent).toContain('Harsh Pandey');
+    expect(container.textContent).toContain('Showing 1–15 of 18');
+
+    // Pagination page 2 shows remaining 3 rows (16–18)
+    const page2Btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.trim() === '2');
+    await act(async () => {
+      page2Btn.click();
+    });
+    expect(container.textContent).toContain('Showing 16–18 of 18');
+    expect(container.textContent).toContain('Aarav Sharma');
+
+    // Switch category tab to Trailhead points and verify dynamic columns + re-sort
+    const pointsTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent.includes('Trailhead points'),
+    );
+    await act(async () => {
+      pointsTab.click();
+    });
+    expect(container.textContent).toContain('Trailhead rank');
+    expect(container.textContent).toContain('Showing 1–15 of 18');
+
+    // Switch scope to My college
+    const collegeTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent.includes('My college'),
+    );
+    await act(async () => {
+      collegeTab.click();
+    });
+    expect(mockStudentLeaderboard).toHaveBeenLastCalledWith({ scope: 'college', category: 'points' });
+
+    // Filter learner search
+    const searchInput = container.querySelector('input[placeholder="Find a learner..."]');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(searchInput, 'Aditya');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('Showing 1–1 of 1');
+
+    // CSV export creates downloadable blob cleanly
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-csv');
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const exportBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Export CSV'),
+      );
+      await act(async () => {
+        exportBtn.click();
+      });
+      expect(container.textContent).toContain('Exported 1 learner to CSV.');
+    } finally {
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+    }
+  });
+
+  it('connects rkashyap83 via Trailblazer URL in ProfilePage and renders full TrailheadProfile sections safely', async () => {
+    const connectedPayload = {
+      connected: true,
+      verificationStatus: 'CONNECTED',
+      syncStatus: 'SYNCED',
+      syncSource: 'AUTHORIZED_IMPORT',
+      syncMessage: 'Synchronized from authorized Trailhead export.',
+      student: { id: 'stu-1', fullName: 'Rohit Kashyap', batchCode: 'COEP-89', collegeName: 'HIMT' },
+      profile: {
+        id: 'prof-1',
+        trailblazerUsername: 'rkashyap83',
+        profileUrl: 'https://www.salesforce.com/trailblazer/rkashyap83',
+        profileImageUrl: null,
+        currentRank: 'Adventurer',
+        agentblazerStatus: 'Champion',
+        totalPoints: 12450,
+        totalBadges: 16,
+        totalSuperbadges: 1,
+        totalTrailsCompleted: 3,
+        certificationCount: 2,
+        communityStats: {
+          questionsAsked: 4,
+          questionsAnswered: null,
+          bestAnswers: 2,
+          followers: 15,
+          following: 22,
+          groupsCount: 3,
+          stampsCount: 5,
+        },
+        lastSyncedAt: '2026-12-10T10:00:00Z',
+      },
+      rankProgress: {
+        currentRank: 'Adventurer',
+        nextRank: 'Mountaineer',
+        pointsToNextRank: 5550,
+        progressPct: 38,
+        nextTierMinPoints: 18000,
+      },
+      badges: [
+        {
+          id: 'b-1',
+          badgeName: 'Apex Specialist',
+          badgeCategory: 'SUPERBADGES',
+          badgeDescription: 'Build robust Apex triggers and asynchronous classes.',
+          pointsAwarded: 2000,
+          earnedAt: '2026-12-01T00:00:00Z',
+          skills: ['Apex', 'Async Apex'],
+          isSuperbadge: true,
+          sourceUrl: 'https://trailhead.salesforce.com/superbadges/apex',
+        },
+        {
+          id: 'b-2',
+          badgeName: 'Data Modeling',
+          badgeCategory: 'MODULES',
+          badgeDescription: 'Create custom objects and relationships.',
+          pointsAwarded: 500,
+          earnedAt: '2026-11-20T00:00:00Z',
+          skills: ['Data Modeling'],
+          isSuperbadge: false,
+        },
+      ],
+      superbadges: [
+        {
+          id: 'b-1',
+          badgeName: 'Apex Specialist',
+          badgeCategory: 'SUPERBADGES',
+          earnedAt: '2026-12-01T00:00:00Z',
+          skills: ['Apex', 'Async Apex'],
+          isSuperbadge: true,
+        },
+      ],
+      certifications: [
+        {
+          id: 'c-1',
+          certificationName: 'Salesforce Platform Developer I',
+          certificationCategory: 'Developer',
+          earnedAt: '2026-10-15T00:00:00Z',
+          verificationUrl: 'https://trailhead.salesforce.com/credentials',
+          certificationStatus: null,
+          statusAuthorized: false,
+        },
+        {
+          id: 'c-2',
+          certificationName: 'Salesforce Administrator',
+          certificationCategory: 'Administrator',
+          earnedAt: '2026-08-10T00:00:00Z',
+          certificationStatus: 'Active',
+          statusAuthorized: true,
+        },
+      ],
+      skills: [
+        { id: 's-1', skillName: 'Apex Development', skillCategory: 'Platform Dev', proficiency: 85, relatedBadgesCount: 6, relatedTrailsCount: 2 },
+      ],
+      syncLogs: [{ id: 'log-1', pointsDelta: 500, newBadgesCount: 1, newCertsCount: 0 }],
+    };
+
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'STUDENT';
+    mockAuthState.user = {
+      id: 'usr-1',
+      fullName: 'Rohit Kashyap',
+      email: 'rohit@himt.edu',
+      trailblazerUsername: '',
+      studentProfile: {
+        studentId: 'STU001',
+        salesforceUsername: 'rohit@cc.org',
+        college: { name: 'HIMT' },
+        batch: { code: 'COEP-89', name: 'Batch890' },
+      },
+    };
+    mockTrailheadProfile.mockResolvedValueOnce({ connected: false });
+    mockUpdateTrailhead.mockResolvedValueOnce({ ok: true, trailblazerUsername: 'rkashyap83' });
+    mockTrailheadConnect.mockResolvedValueOnce(connectedPayload);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/profile']}>
+          <ProfilePage />
+        </MemoryRouter>,
+      );
+    });
+
+    const tbInput = container.querySelector('#trailblazer-username');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(tbInput, 'https://www.salesforce.com/trailblazer/rkashyap83');
+      tbInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Save Trailhead username'),
+    );
+    await act(async () => {
+      saveBtn.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(mockUpdateTrailhead).toHaveBeenCalledWith('rkashyap83');
+    expect(mockTrailheadConnect).toHaveBeenCalledWith('https://www.salesforce.com/trailblazer/rkashyap83');
+    expect(container.textContent).toContain('https://www.salesforce.com/trailblazer/rkashyap83');
+    expect(container.textContent).toContain('Sync Trailhead Data');
+
+    // Render full TrailheadProfile dashboard module directly
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <TrailheadProfile initialData={connectedPayload} />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).not.toContain('View Trailhead Profile');
+    expect(container.textContent).not.toContain('Trailhead Points');
+    expect(container.textContent).not.toContain('Verified points total');
+    expect(container.textContent).toContain('Trailblazer Rank');
+    expect(container.textContent).toContain('Certifications');
+    expect(container.textContent).toContain('Trails Completed');
+    expect(container.textContent).not.toContain('Trailblazer Rank & Progress');
+    expect(container.textContent).toContain('Mountaineer');
+    expect(container.textContent).toContain('5,550');
+    expect(container.textContent).toContain('Apex Specialist');
+    expect(container.textContent).toContain('Data Modeling');
+    expect(container.textContent).toContain('Salesforce Platform Developer I');
+    expect(container.textContent).toContain('Status private');
+    expect(container.textContent).toContain('Salesforce Administrator');
+    expect(container.textContent).not.toContain('Skills & Learning Progress');
+    // TrailheadCommunity section is commented out
+    expect(container.textContent).not.toContain('Trailblazer Community & Agentblazer Details');
+
+    // Filter badges by Search and open badge detail modal on click
+    const badgeSearch = container.querySelector('input[placeholder="Search badges..."]');
+    await act(async () => {
+      setter.call(badgeSearch, 'Modeling');
+      badgeSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const modelingCard = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Data Modeling'),
+    );
+    expect(modelingCard).toBeTruthy();
+    await act(async () => {
+      modelingCard.click();
+    });
+    expect(container.textContent).toContain('Create custom objects and relationships.');
+  });
+
+  it('renders StudentCertificatePage across locked/eligible/issued states, downloads PDF, and verifies public certificate links', async () => {
+    // 1. Default IN_PROGRESS locked preview
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StudentCertificatePage key="locked" />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Completion Certificate');
+    expect(container.textContent).toContain('In progress');
+    expect(container.textContent).toContain('3 / 4');
+    expect(container.textContent).toContain('Minimum 80% attendance');
+    expect(container.textContent).toContain('Download locked');
+    expect(container.textContent).toContain('Locked until issued');
+
+    // 2. ISSUED certificate unlocks Download PDF, Print Certificate, QR code, and Share controls
+    mockCertOverview.mockResolvedValueOnce({
+      student: {
+        id: 'stu-1',
+        studentCode: 'SRM251000',
+        fullName: 'Aarav Sharma',
+        collegeName: 'SRM Chennai',
+        batchCode: 'SRM-CHN-B1',
+        programmeName: 'Salesforce Training Programme',
+      },
+      attendance: { attendancePct: 86, requiredPct: 80, met: true },
+      training: { totalSessions: 45, completedSessions: 45, remainingSessions: 0, completionPercentage: 100 },
+      trailhead: { connected: true, username: 'rkashyap83', badgesCount: 113, progressPct: 100 },
+      eligibility: {
+        status: 'ELIGIBLE',
+        allMandatoryMet: true,
+        metCount: 4,
+        totalCount: 4,
+        remainingCount: 0,
+        requirements: [
+          {
+            requirementId: 'r1',
+            requirementName: 'Minimum 80% attendance',
+            isMandatory: true,
+            currentLabel: '86%',
+            requiredLabel: '80%+',
+            completionPercentage: 100,
+            status: 'MET',
+          },
+        ],
+      },
+      certificate: {
+        certificateId: 'CCC-2026-SRM251000',
+        certificateStatus: 'ISSUED',
+        eligibilityStatus: 'ELIGIBLE',
+        isUnlocked: true,
+        canRequest: false,
+        canDownload: true,
+        issueDate: '2026-12-14T10:00:00Z',
+        verificationUrl: 'http://localhost:5173/verify-certificate/CCC-2026-SRM251000',
+      },
+      template: { templateName: 'Default', config: {} },
+    });
+    mockCertDownloadBlob.mockResolvedValueOnce(new Blob(['%PDF-1.4 mock'], { type: 'application/pdf' }));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <StudentCertificatePage key="issued" />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Issued');
+    expect(container.textContent).toContain('4 / 4');
+    expect(container.textContent).toContain('Download PDF');
+    expect(container.textContent).toContain('Print Certificate');
+    expect(container.querySelector('svg[aria-label="Certificate verification QR code"]')).toBeTruthy();
+
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-pdf');
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const dlBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Download PDF'),
+      );
+      await act(async () => {
+        dlBtn.click();
+      });
+      expect(mockCertDownloadBlob).toHaveBeenCalled();
+    } finally {
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+    }
+
+    // 3. Public CertificateVerificationPage renders Verified status
+    mockCertVerifyPublic.mockResolvedValueOnce({
+      valid: true,
+      status: 'ISSUED',
+      certificateId: 'CCC-2026-SRM251000',
+      studentName: 'Aarav Sharma',
+      programmeName: 'Salesforce Training Programme',
+      institutionName: 'CloudCentric Academy',
+      issueDate: '2026-12-14T10:00:00Z',
+      message: 'Verified authentic credential issued by CloudCentric Academy.',
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="verify" initialEntries={['/verify-certificate/CCC-2026-SRM251000']}>
+          <Routes>
+            <Route path="/verify-certificate/:certificateId" element={<CertificateVerificationPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    expect(mockCertVerifyPublic).toHaveBeenCalledWith('CCC-2026-SRM251000');
+    expect(container.textContent).toContain('Valid Certificate');
+    expect(container.textContent).toContain('Aarav Sharma');
+    expect(container.textContent).toContain('CloudCentric Academy');
+  });
+
+  it('RecentTrailheadBadges paginates 10 badges per page and avoids duplicating Earned label', async () => {
+    const badges = Array.from({ length: 15 }, (_, idx) => ({
+      id: `badge-${idx + 1}`,
+      name: `Trailhead Badge ${idx + 1}`,
+      earnedLabel: idx === 0 ? 'Earned date unavailable' : `${15 - idx} Nov 2026`,
+      points: idx === 0 ? null : 100 + idx,
+    }));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="recent-badges-pagination">
+          <RecentTrailheadBadges
+            trailhead={{
+              configured: true,
+              status: 'OK',
+              username: 'rkashyap83',
+              recentBadges: badges,
+            }}
+          />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Showing 1–10 of 15 badges');
+    expect(container.textContent).toContain('Trailhead Badge 1');
+    expect(container.textContent).toContain('Trailhead Badge 10');
+    expect(container.textContent).not.toContain('Trailhead Badge 11');
+    expect(container.textContent).toContain('Earned date unavailable');
+    expect(container.textContent).not.toContain('Earned Earned date unavailable');
+    expect(container.textContent).toContain('Earned 14 Nov 2026');
+
+    const nextBtn = container.querySelector('button[aria-label="Next badges page"]');
+    expect(nextBtn).not.toBeNull();
+    await act(async () => {
+      nextBtn.click();
+    });
+
+    expect(container.textContent).toContain('Showing 11–15 of 15 badges');
+    expect(container.textContent).toContain('Trailhead Badge 11');
+    expect(container.textContent).toContain('Trailhead Badge 15');
+    expect(container.textContent).not.toContain('Trailhead Badge 10');
+
+    const prevBtn = container.querySelector('button[aria-label="Previous badges page"]');
+    expect(prevBtn).not.toBeNull();
+    await act(async () => {
+      prevBtn.click();
+    });
+
+    expect(container.textContent).toContain('Showing 1–10 of 15 badges');
+    expect(container.textContent).toContain('Trailhead Badge 1');
+  });
+
+  it('SearchableSelect renders native select for <=5 options and searchable dropdown for >5 options, including RecordsExplorerPage', async () => {
+    const onSelectSmall = vi.fn();
+    await act(async () => {
+      root.render(
+        <SearchableSelect
+          key="small-select"
+          value="a"
+          onChange={onSelectSmall}
+          aria-label="Small list"
+          options={[
+            { value: 'a', label: 'Alpha' },
+            { value: 'b', label: 'Beta' },
+            { value: 'c', label: 'Gamma' },
+            { value: 'd', label: 'Delta' },
+            { value: 'e', label: 'Epsilon' },
+          ]}
+        />,
+      );
+    });
+    expect(container.querySelector('select[aria-label="Small list"]')).not.toBeNull();
+    expect(container.querySelector('[data-searchable-select-open]')).toBeNull();
+
+    const manyObjs = [
+      { name: 'Account', label: 'Account', custom: false, queryable: true },
+      { name: 'Contact', label: 'Contact', custom: false, queryable: true },
+      { name: 'Lead', label: 'Lead', custom: false, queryable: true },
+      { name: 'Opportunity', label: 'Opportunity', custom: false, queryable: true },
+      { name: 'Case', label: 'Case', custom: false, queryable: true },
+      { name: 'Campaign', label: 'Campaign', custom: false, queryable: true },
+    ];
+    vi.mocked(salesforceService.listObjects).mockResolvedValueOnce({ objects: manyObjs });
+    mockQueryRecords.mockResolvedValue({
+      object: { name: 'Account', label: 'Account' },
+      total: 1,
+      records: [{ Id: '001', Name: 'Acme Corp' }],
+      columns: [{ name: 'Id', label: 'Id' }, { name: 'Name', label: 'Name' }],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="records-searchable-select">
+          <RecordsExplorerPage />
+        </MemoryRouter>,
+      );
+    });
+
+    // Order has 2 options so it remains a standard <select>; Salesforce Object (>5 options) becomes searchable
+    expect(container.querySelectorAll('select').length).toBe(1);
+    const triggerBtn = container.querySelector('button[aria-haspopup="listbox"]');
+    expect(triggerBtn).not.toBeNull();
+
+    await act(async () => {
+      triggerBtn.click();
+    });
+
+    const searchInput = container.querySelector('input[placeholder="Search Salesforce object..."]');
+    expect(searchInput).not.toBeNull();
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(searchInput, 'zzznomatch');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('No matching options');
+
+    await act(async () => {
+      setter.call(searchInput, 'Lead');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const options = Array.from(container.querySelectorAll('[role="option"]'));
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('Lead (Lead)');
+
+    await act(async () => {
+      options[0].click();
+    });
+    expect(container.querySelector('button[aria-haspopup="listbox"]').textContent).toContain('Lead (Lead)');
   });
 });

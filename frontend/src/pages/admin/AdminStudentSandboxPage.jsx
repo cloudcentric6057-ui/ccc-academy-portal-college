@@ -10,6 +10,7 @@ import Icon from '../../components/common/Icon.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { SkeletonCards, SkeletonTable } from '../../components/common/Skeleton.jsx';
 import { btnClass, GRID_2, INPUT_CLS, KV_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
 
@@ -308,10 +309,11 @@ export default function AdminStudentSandboxPage() {
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {studentList.length > 0 && (
-              <select
+              <SearchableSelect
                 aria-label="Switch Student"
                 className={`${SELECT_CLS} !w-56 !min-h-[38px] !py-1.5 text-[12.5px]`}
                 value={studentId}
+                searchPlaceholder="Search student..."
                 onChange={(e) => navigate(`/admin/students/${e.target.value}/salesforce`)}
               >
                 {studentList.map((st) => (
@@ -319,7 +321,7 @@ export default function AdminStudentSandboxPage() {
                     {st.fullName} ({st.studentId})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
             <button
               type="button"
@@ -474,10 +476,10 @@ export default function AdminStudentSandboxPage() {
                   title={`Object Fields (${filteredFields.length})`}
                   actions={
                     <div className="flex gap-2">
-                      <select className={`${SELECT_CLS} !w-36 !min-h-[34px] !py-1 text-[12px]`} value={fieldType} onChange={(e) => { setFieldType(e.target.value); setFieldPage(1); }}>
+                      <SearchableSelect className={`${SELECT_CLS} !w-36 !min-h-[34px] !py-1 text-[12px]`} value={fieldType} searchPlaceholder="Search type..." onChange={(e) => { setFieldType(e.target.value); setFieldPage(1); }}>
                         <option value="">All Types</option>
                         {uniqueFieldTypes.map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
+                      </SearchableSelect>
                       <input type="search" className={`${INPUT_CLS} !w-44 !min-h-[34px] !py-1 text-[12px]`} placeholder="Filter fields..." value={fieldSearch} onChange={(e) => { setFieldSearch(e.target.value); setFieldPage(1); }} />
                     </div>
                   }
@@ -547,9 +549,10 @@ export default function AdminStudentSandboxPage() {
           flush
         >
           <div className="p-4 flex gap-2.5 flex-wrap items-center border-b border-[#edf2f5]">
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-56 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={recObj}
+              searchPlaceholder="Search object..."
               onChange={(e) => {
                 setRecObj(e.target.value);
                 setRecPage(1);
@@ -559,7 +562,7 @@ export default function AdminStudentSandboxPage() {
             >
               <option value="">Select Queryable Object...</option>
               {queryableObjects.map((o) => <option key={o.name} value={o.name}>{o.label} ({o.name})</option>)}
-            </select>
+            </SearchableSelect>
             <input
               type="search"
               className={`${INPUT_CLS} !w-56 !min-h-[36px] !py-1.5`}
@@ -569,10 +572,10 @@ export default function AdminStudentSandboxPage() {
             />
             {recordsData?.columns?.length > 0 && (
               <>
-                <select className={`${SELECT_CLS} !w-40 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recFilterField} onChange={(e) => setRecFilterField(e.target.value)}>
+                <SearchableSelect className={`${SELECT_CLS} !w-40 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recFilterField} searchPlaceholder="Search field..." onChange={(e) => setRecFilterField(e.target.value)}>
                   <option value="">Filter Field...</option>
                   {recordsData.columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                </select>
+                </SearchableSelect>
                 <input
                   className={`${INPUT_CLS} !w-36 !min-h-[36px] !py-1.5`}
                   placeholder="Equals value..."

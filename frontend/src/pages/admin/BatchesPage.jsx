@@ -7,6 +7,7 @@ import PaginationBar from '../../components/common/PaginationBar.jsx';
 import FormModal from '../../components/common/FormModal.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import { StatusBadge, VerificationBadge } from '../../components/common/Badge.jsx';
 import {
   batchesService,
@@ -211,9 +212,10 @@ export default function BatchesPage() {
             />
           </div>
           {roleCode !== 'COLLEGE_COORDINATOR' ? (
-            <select
+            <SearchableSelect
               className={`${SELECT_CLS} !w-auto min-w-[180px]`}
               value={collegeId}
+              searchPlaceholder="Search college..."
               onChange={(e) => {
                 setCollegeId(e.target.value);
                 setPage(1);
@@ -225,7 +227,7 @@ export default function BatchesPage() {
                   {c.code} · {c.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           ) : null}
         </div>
 

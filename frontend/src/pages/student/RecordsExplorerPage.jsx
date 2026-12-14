@@ -5,6 +5,7 @@ import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import Icon from '../../components/common/Icon.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
@@ -114,9 +115,10 @@ export default function RecordsExplorerPage() {
         >
           <div>
             <label className="block text-[12px] font-bold text-[#4d595e] mb-1">Salesforce Object</label>
-            <select
+            <SearchableSelect
               className={SELECT_CLS}
               value={objectName}
+              searchPlaceholder="Search Salesforce object..."
               onChange={(e) => {
                 setObjectName(e.target.value);
                 setPage(1);
@@ -129,7 +131,7 @@ export default function RecordsExplorerPage() {
                   {o.label} ({o.name})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="block text-[12px] font-bold text-[#4d595e] mb-1">Search Records</label>
@@ -143,10 +145,10 @@ export default function RecordsExplorerPage() {
           </div>
           <div>
             <label className="block text-[12px] font-bold text-[#4d595e] mb-1">Order</label>
-            <select className={SELECT_CLS} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+            <SearchableSelect className={SELECT_CLS} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
               <option value="DESC">Newest First</option>
               <option value="ASC">Oldest First</option>
-            </select>
+            </SearchableSelect>
           </div>
           <button type="submit" className={btnClass('primary')} disabled={!objectName}>
             <Icon name="search" size={16} /> Query
