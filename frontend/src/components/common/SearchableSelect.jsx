@@ -153,12 +153,29 @@ export default function SearchableSelect({
     }
   }, [open, query, filteredOptions, currentVal]);
 
+  const controlClassName = useMemo(() => {
+    const tokens = className.trim().split(/\s+/).filter(Boolean);
+    const hasBorderWidth = tokens.some((t) =>
+      /^!?border(?:-(?:0|2|4|8|\[.*?(?:px|rem|em|pt)\]))?$/.test(t),
+    );
+    const hasHorizontalPad = tokens.some((t) => /^!?p(?:x)?-/.test(t));
+    const hasWidth = tokens.some((t) => /^!?(?:w-|min-w-|max-w-)/.test(t));
+    return [
+      !hasWidth ? 'w-full' : '',
+      !hasHorizontalPad ? 'px-3' : '',
+      !hasBorderWidth ? 'border' : '',
+      className,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }, [className]);
+
   if (!isSearchable) {
     return (
       <select
         id={id}
         name={name}
-        className={className}
+        className={controlClassName}
         value={value ?? ''}
         onChange={onChange}
         onBlur={onBlur}
@@ -326,7 +343,7 @@ export default function SearchableSelect({
             return next;
           });
         }}
-        className={`${className} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed`}
+        className={`${controlClassName} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed`}
       >
         <span className={`truncate ${isPlaceholderSelected ? 'text-[#5C6B73]' : 'text-[#1B2124]'}`}>
           {displayLabel}

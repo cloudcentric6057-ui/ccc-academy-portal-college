@@ -248,3 +248,17 @@ export const studentCertificateService = {
   verifyPublic: (certificateId) =>
     unwrap(api.get(`/certificates/verify/${encodeURIComponent(certificateId)}`)),
 };
+
+export const publicInquiryService = {
+  securityPolicy: () => unwrap(api.get('/public/inquiries/security-policy')),
+  submit: (payload) => unwrap(api.post('/public/inquiries', payload)),
+};
+
+export const inquiriesService = {
+  list: (params) => unwrap(api.get('/inquiries', { params })),
+  updateStatus: (id, submissionStatus) =>
+    unwrap(api.patch(`/inquiries/${id}/status`, { submissionStatus })),
+  remove: (id) => unwrap(api.delete(`/inquiries/${id}`)),
+  getSecuritySettings: () => unwrap(api.get('/inquiries/security-settings')),
+  updateSecuritySettings: (data) => unwrap(api.put('/inquiries/security-settings', data)),
+};

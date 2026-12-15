@@ -5,7 +5,7 @@ import KpiCard from '../../components/common/KpiCard.jsx';
 import Card from '../../components/common/Card.jsx';
 import Icon from '../../components/common/Icon.jsx';
 import { PageSkeleton } from '../../components/common/Skeleton.jsx';
-import { LoginStatusBadge, StatusBadge } from '../../components/common/Badge.jsx';
+import { Badge, LoginStatusBadge, StatusBadge } from '../../components/common/Badge.jsx';
 import BarChart from '../../components/charts/BarChart.jsx';
 import DonutChart from '../../components/charts/DonutChart.jsx';
 import HorizontalBars from '../../components/charts/HorizontalBars.jsx';
@@ -31,6 +31,7 @@ export default function AdminDashboardPage() {
   if (error) return <EmptyState title="Could not load dashboard" msg={error} icon="alert" />;
 
   const t = data.totals;
+  const recentInquiries = data.recentInquiries || [];
 
   return (
     <>
@@ -39,6 +40,10 @@ export default function AdminDashboardPage() {
         sub="Centralized overview across partner colleges, cohorts, and Salesforce Sandbox orgs"
         actions={
           <>
+            <Link className={btnClass('secondary')} to="/admin/inquiries">
+              <Icon name="mail" size={16} /> Inquiries
+              {typeof t.totalInquiries === 'number' ? ` (${t.totalInquiries})` : ''}
+            </Link>
             <Link className={btnClass('secondary')} to="/admin/sandboxes">
               <Icon name="cloud" size={16} /> Manage Sandboxes
             </Link>
@@ -241,6 +246,80 @@ export default function AdminDashboardPage() {
         ) : (
           <div className="p-6">
             <EmptyState title="No login activity yet" msg="Login events will appear here." icon="activity" />
+          </div>
+        )}
+      </Card>
+
+      <Card
+        title="Recent Academy Inquiries"
+        className="mt-5"
+        actions={
+          <Link className={btnClass('ghost', { sm: true })} to="/admin/inquiries">
+            View all{typeof t.totalInquiries === 'number' ? ` (${t.totalInquiries})` : ''}
+          </Link>
+        }
+        flush
+      >
+        {recentInquiries.length ? (
+          <div className="overflow-x-auto">
+            <table className={TABLE_CLS}>
+              <thead>
+                <tr>
+                  <th className={TH_CLS}>Lead / Contact</th>
+                  <th className={TH_CLS}>University / Organization</th>
+                  <th className={TH_CLS}>Enquiring As</th>
+                  <th className={TH_CLS}>Track of Interest</th>
+                  <th className={TH_CLS}>IP Address</th>
+                  <th className={TH_CLS}>Status</th>
+                  <th className={TH_CLS}>Cohort Size / Goals</th>
+                  <th className={TH_CLS}>Submitted</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentInquiries.map((inq) => (
+                  <tr key={inq.id} className={TBODY_TR_CLS}>
+                    <td className={TD_CLS}>
+                      <b>{inq.fullName}</b>
+                      <div className="text-[12px] text-[#1a6fe0]">{inq.email}</div>
+                      {inq.phone && inq.phone !== 'Not provided' ? (
+                        <div className="text-[11.5px] text-[#4d595e]">{inq.phone}</div>
+                      ) : null}
+                    </td>
+                    <td className={TD_CLS}>{inq.organization}</td>
+                    <td className={TD_CLS}>
+                      <Badge tone="blue">{inq.inquiryType}</Badge>
+                    </td>
+                    <td className={TD_CLS}>
+                      <Badge tone="purple">{inq.preferredTrack}</Badge>
+                    </td>
+                    <td className={TD_CLS}>
+                      <span className="font-mono text-[12px] px-2 py-0.5 rounded bg-[#f4f8fa] text-[#1b2124]">
+                        {inq.ipAddress || '—'}
+                      </span>
+                    </td>
+                    <td className={TD_CLS}>
+                      <Badge tone={inq.submissionStatus === 'RESOLVED' ? 'green' : inq.submissionStatus === 'SPAM' ? 'red' : 'blue'}>
+                        {inq.submissionStatus || 'RECEIVED'}
+                      </Badge>
+                    </td>
+                    <td className={`${TD_CLS} max-w-[240px] text-[12.5px] text-[#4d595e]`}>
+                      {inq.message || '—'}
+                    </td>
+                    <td className={`${TD_CLS} text-[12px] text-[#4d595e] whitespace-nowrap`}>
+                      {new Date(inq.submittedAt || inq.createdAt).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-6">
+            <EmptyState
+              title="No website inquiries yet"
+              msg="Inquiries submitted from the homepage Talk to Our Academy Team form will appear here."
+              icon="mail"
+            />
           </div>
         )}
       </Card>

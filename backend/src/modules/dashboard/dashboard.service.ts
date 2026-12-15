@@ -33,6 +33,8 @@ export class DashboardService {
       sandboxes,
       recentLogins,
       failedLogins,
+      totalInquiries,
+      recentInquiries,
     ] = await Promise.all([
       this.prisma.college.count({ where: { deletedAt: null } }),
       this.prisma.student.count({ where: { deletedAt: null } }),
@@ -97,6 +99,25 @@ export class DashboardService {
           salesforceOrg: { select: { id: true, name: true, orgId: true } },
         },
       }),
+      this.prisma.publicInquiry.count(),
+      this.prisma.publicInquiry.findMany({
+        orderBy: { submittedAt: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          organization: true,
+          inquiryType: true,
+          preferredTrack: true,
+          message: true,
+          ipAddress: true,
+          submissionStatus: true,
+          submittedAt: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     return {
@@ -109,6 +130,7 @@ export class DashboardService {
         totalCoordinators,
         totalSandboxes,
         activeSandboxes,
+        totalInquiries,
         failedLoginCount: await this.prisma.loginHistory.count({ where: { status: LoginStatus.FAILED } }),
       },
       studentsByCollege: colleges.map((c) => ({
@@ -135,6 +157,7 @@ export class DashboardService {
       })),
       recentLoginActivity: recentLogins,
       failedLoginAttempts: failedLogins,
+      recentInquiries,
     };
   }
 
@@ -650,10 +673,24 @@ export class DashboardService {
       this.prisma.student.findMany({
         where: { collegeId: user.collegeId, deletedAt: null },
         include: {
+          user: { select: { trailblazerUsername: true } },
           batch: { select: { id: true, name: true, code: true } },
           trainer: { select: { id: true, fullName: true } },
           assignedSandbox: { select: { id: true, name: true, orgId: true } },
           loginHistory: { orderBy: { createdAt: 'desc' }, take: 1 },
+          trailheadProfile: {
+            select: {
+              trailblazerUsername: true,
+              profileUrl: true,
+              currentRank: true,
+              totalPoints: true,
+              totalBadges: true,
+              totalSuperbadges: true,
+              totalTrailsCompleted: true,
+              syncStatus: true,
+              lastSyncedAt: true,
+            },
+          },
         },
         orderBy: { fullName: 'asc' },
       }),

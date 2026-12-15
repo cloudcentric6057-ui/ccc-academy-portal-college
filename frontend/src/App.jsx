@@ -8,6 +8,7 @@ import { resolveApiBaseUrl } from './services/api.js';
 import { authService } from './services/portal.service.js';
 
 import LoginPage from './pages/auth/LoginPage.jsx';
+import Home from './pages/Home.jsx';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
 import CollegesPage from './pages/admin/CollegesPage.jsx';
 import CollegeDetailPage from './pages/admin/CollegeDetailPage.jsx';
@@ -24,10 +25,18 @@ import AdminSandboxMonitoringPage from './pages/admin/AdminSandboxMonitoringPage
 import AdminSandboxComparisonPage from './pages/admin/AdminSandboxComparisonPage.jsx';
 import AdminStudentSandboxPage from './pages/admin/AdminStudentSandboxPage.jsx';
 import AuditLogsPage from './pages/admin/AuditLogsPage.jsx';
+import InquiriesPage from './pages/admin/InquiriesPage.jsx';
 import ReportsPage from './pages/admin/ReportsPage.jsx';
 import SettingsPage from './pages/admin/SettingsPage.jsx';
 
 import CoordinatorDashboardPage from './pages/coordinator/CoordinatorDashboardPage.jsx';
+import CoordinatorStudentsPage from './components/coordinator/students/StudentsPage.jsx';
+import CoordinatorStudentDetailsPage from './components/coordinator/students/details/StudentDetailsPage.jsx';
+import CoordinatorSessionsPage from './pages/coordinator/CoordinatorSessionsPage.jsx';
+import CoordinatorLeaderboardPage from './pages/coordinator/CoordinatorLeaderboardPage.jsx';
+import CoordinatorTrailheadPage from './pages/coordinator/CoordinatorTrailheadPage.jsx';
+import CoordinatorReportsPage from './pages/coordinator/CoordinatorReportsPage.jsx';
+import CoordinatorProfilePage from './components/coordinator/profile/CoordinatorProfilePage.jsx';
 import TrainerDashboardPage from './pages/trainer/TrainerDashboardPage.jsx';
 import StudentDashboardPage from './pages/student/StudentDashboardPage.jsx';
 import MySalesforceData from './pages/student/MySalesforceData.jsx';
@@ -115,6 +124,8 @@ export default function App() {
       <ToastProvider>
         <ConfirmProvider>
           <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/home" element={<Home />} />
             <Route path="/login" element={<LoginPage initialMode="student" />} />
             <Route path="/login/student" element={<LoginPage initialMode="student" />} />
             <Route path="/login/trainer" element={<LoginPage initialMode="trainer" />} />
@@ -246,6 +257,14 @@ export default function App() {
               }
             />
             <Route
+              path="/admin/inquiries"
+              element={
+                <ProtectedRoute allowedRoles={ADMIN_ROLES} title="Website Inquiries">
+                  <InquiriesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/audit-logs"
               element={
                 <ProtectedRoute allowedRoles={ADMIN_ROLES} title="Audit & Login Logs">
@@ -276,6 +295,62 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Coordinator Dashboard">
                   <CoordinatorDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/students"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Students">
+                  <CoordinatorStudentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/students/:studentId"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Student Detail">
+                  <CoordinatorStudentDetailsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/sessions"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Sessions">
+                  <CoordinatorSessionsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/leaderboard"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Leaderboard">
+                  <CoordinatorLeaderboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/trailhead"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Trailhead Tracking">
+                  <CoordinatorTrailheadPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/reports"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="Reports">
+                  <CoordinatorReportsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/coordinator/profile"
+              element={
+                <ProtectedRoute allowedRoles={['COLLEGE_COORDINATOR']} title="My Profile">
+                  <CoordinatorProfilePage />
                 </ProtectedRoute>
               }
             />

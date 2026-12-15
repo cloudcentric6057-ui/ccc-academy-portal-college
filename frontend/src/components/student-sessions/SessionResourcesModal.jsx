@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BookOpen, ExternalLink, FileText, Video, X } from 'lucide-react';
 
 const RESOURCE_TABS = [
@@ -29,7 +30,7 @@ export default function SessionResourcesModal({ session, initialTab = 'readings'
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-[#141c21]/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Resources for ${session.title}`}
@@ -109,12 +110,20 @@ export default function SessionResourcesModal({ session, initialTab = 'readings'
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCE8F8] bg-[#F4F8FF] hover:bg-[#E7F1FF] text-[#1A6FE0] text-[12px] font-semibold px-2.5 py-1 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCE8F8] bg-[#F4F8FF] hover:bg-[#E7F1FF] text-[#1A6FE0] text-[12px] font-semibold px-2.5 py-1 shrink-0 !no-underline"
                   >
                     <span>Open</span>
                     <ExternalLink size={12} />
                   </a>
-                ) : null}
+                ) : (
+                  <Link
+                    to="/student/salesforce-data"
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCE8F8] bg-[#F4F8FF] hover:bg-[#E7F1FF] text-[#1A6FE0] text-[12px] font-semibold px-2.5 py-1 shrink-0 !no-underline"
+                  >
+                    <span>Practice Lab</span>
+                  </Link>
+                )}
               </div>
             ))
           )}

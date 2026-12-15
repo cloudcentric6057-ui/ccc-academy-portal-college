@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar.jsx';
 import StudentSidebar from './StudentSidebar.jsx';
+import CoordinatorSidebar from './CoordinatorSidebar.jsx';
 import Topbar from './Topbar.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -10,6 +11,8 @@ export default function PortalLayout({ title, children }) {
   const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
   const isStudent = roleCode === 'STUDENT';
+  const isCoordinator = roleCode === 'COLLEGE_COORDINATOR';
+  const hasWideDedicatedSidebar = isStudent || isCoordinator;
 
   useEffect(() => {
     document.title = `${title || 'Portal'} · CloudCentric Multi-Sandbox Portal`;
@@ -25,7 +28,7 @@ export default function PortalLayout({ title, children }) {
   return (
     <div
       className={`min-h-screen grid grid-cols-1 ${
-        isStudent ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-[264px_1fr]'
+        hasWideDedicatedSidebar ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-[264px_1fr]'
       }`}
       id="app-shell"
     >
@@ -37,6 +40,12 @@ export default function PortalLayout({ title, children }) {
       </a>
       {isStudent ? (
         <StudentSidebar
+          currentPath={location.pathname}
+          navOpen={navOpen}
+          onNavigate={() => setNavOpen(false)}
+        />
+      ) : isCoordinator ? (
+        <CoordinatorSidebar
           currentPath={location.pathname}
           navOpen={navOpen}
           onNavigate={() => setNavOpen(false)}

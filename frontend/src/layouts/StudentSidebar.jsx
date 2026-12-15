@@ -59,12 +59,12 @@ export default function StudentSidebar({
   return (
     <aside
       aria-label="Student Navigation"
-      className={`bg-[#FFFFFF] border-r border-[#E1E5E9] flex flex-col z-[60] overflow-y-auto lg:sticky lg:top-0 lg:h-screen lg:w-[300px] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:w-[300px] max-lg:max-w-[85vw] max-lg:transition-transform max-lg:duration-200 max-lg:ease-out max-lg:shadow-[var(--shadow-1)] ${
+      className={`bg-[#FFFFFF] border-r border-[#E1E5E9] flex flex-col z-[60] overflow-hidden lg:sticky lg:top-0 lg:h-screen lg:w-[300px] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:w-[300px] max-lg:max-w-[85vw] max-lg:transition-transform max-lg:duration-200 max-lg:ease-out max-lg:shadow-[var(--shadow-1)] ${
         navOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
       }`}
     >
       {/* Logo Section */}
-      <div className="px-6 pt-5 pb-4 border-b border-[#E1E5E9] flex items-center justify-center shrink-0">
+      <div className="px-6 h-[68px] border-b border-[#dfe8ed] flex items-center justify-center shrink-0 bg-white">
         <Link
           to="/student/dashboard"
           onClick={onNavigate}
@@ -72,16 +72,16 @@ export default function StudentSidebar({
         >
           <img
             src="/assets/cloudcentric-academy-logo.png"
-            alt="CloudCentric Academy — Where Industry Meets Academia."
-            className="block w-full max-w-[205px] h-auto object-contain"
-            width="205"
-            height="62"
+            alt="CloudCentric Academy"
+            className="block w-auto h-[34px] object-contain"
+            width="195"
+            height="34"
           />
         </Link>
       </div>
 
       {/* Navigation Sections */}
-      <nav className="flex-1 px-4 py-5 space-y-6">
+      <nav className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
         {STUDENT_NAV_SECTIONS.map((section) => (
           <div key={section.id}>
             <div className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#52616A] px-3.5 pb-2">

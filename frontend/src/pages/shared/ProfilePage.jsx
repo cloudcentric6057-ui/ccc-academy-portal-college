@@ -8,6 +8,7 @@ import {
   parseTrailblazerInput,
 } from '../../services/trailhead/trailheadIntegrationService.js';
 import TrailheadImportModal from '../../components/trailhead/TrailheadImportModal.jsx';
+import CoordinatorProfilePage from '../../components/coordinator/profile/CoordinatorProfilePage.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
 import Badge from '../../components/common/Badge.jsx';
@@ -75,6 +76,10 @@ export default function ProfilePage() {
   }, [loadStudentTrailhead]);
 
   if (!user) return null;
+
+  if (roleCode === 'COLLEGE_COORDINATOR') {
+    return <CoordinatorProfilePage />;
+  }
 
   const hasExistingPassword = user.hasPassword !== false;
 

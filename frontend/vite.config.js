@@ -10,6 +10,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:4000',
         changeOrigin: true,
+        xfwd: true,
       },
       '/auth/salesforce/callback': {
         target: 'http://localhost:4000',

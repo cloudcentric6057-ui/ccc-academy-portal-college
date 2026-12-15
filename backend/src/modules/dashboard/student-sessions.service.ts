@@ -169,7 +169,7 @@ function buildResources(sessionNumber: number, title: string, moduleCode: string
         title: `Salesforce Implementation Checklist: ${title}`,
         type: 'readings' as const,
         duration: '8 min read',
-        url: null,
+        url: `https://help.salesforce.com/s/search-result#q=${encodeURIComponent(title)}`,
         summary: `Step-by-step configuration reference to verify in your assigned practice Sandbox.`,
       },
     ],

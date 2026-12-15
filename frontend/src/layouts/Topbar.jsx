@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../components/common/Icon.jsx';
 import { Avatar } from '../components/common/Avatar.jsx';
-import { useAuth, ROLE_LABELS } from '../contexts/AuthContext.jsx';
+import { useAuth, ROLE_LABELS, homePathForRole } from '../contexts/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { notificationsService } from '../services/portal.service.js';
 import { btnClass } from '../utils/uiClasses.js';
@@ -55,18 +55,46 @@ export default function Topbar({ title, onToggleNav }) {
     showToast('You have been signed out.');
   };
 
+  const isAdmin = roleCode === 'ADMIN' || roleCode === 'SUPER_ADMIN';
+  const showMobileBrandLogo = roleCode === 'STUDENT' || roleCode === 'COLLEGE_COORDINATOR';
+
   return (
     <header className="h-[68px] bg-white/92 backdrop-blur-[8px] border-b border-[#dfe8ed] flex items-center gap-4 px-7 max-lg:px-4 sticky top-0 z-50">
       <button
         type="button"
-        className={`${btnClass('ghost', { icon: true })} hidden max-lg:inline-flex`}
+        className={`${btnClass('ghost', { icon: true })} lg:!hidden`}
         aria-label="Open navigation"
         onClick={onToggleNav}
       >
         <Icon name="menu" size={22} />
       </button>
 
-      <div className="text-[13px] text-[#4d595e] font-semibold">
+      {!isAdmin ? (
+        <>
+          <Link
+            to={homePathForRole(roleCode)}
+            className={`${
+              showMobileBrandLogo ? 'inline-flex lg:hidden' : 'inline-flex'
+            } items-center shrink-0 hover:!no-underline`}
+            aria-label="CloudCentric Academy Dashboard"
+          >
+            <img
+              src="/assets/cloudcentric-academy-logo.png"
+              alt="CloudCentric Academy"
+              className="h-[28px] sm:h-[30px] w-auto object-contain"
+            />
+          </Link>
+
+          <div
+            className={`h-5 w-px bg-[#dfe8ef] shrink-0 ${
+              showMobileBrandLogo ? 'block lg:hidden' : 'hidden sm:block'
+            }`}
+            aria-hidden="true"
+          />
+        </>
+      ) : null}
+
+      <div className="text-[13px] text-[#4d595e] font-semibold truncate">
         {ROLE_LABELS[roleCode] || roleCode} <span aria-hidden="true">/</span>{' '}
         <b className="text-[#1b2124]">{title || ''}</b>
       </div>

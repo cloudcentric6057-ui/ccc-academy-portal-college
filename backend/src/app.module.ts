@@ -31,6 +31,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { TrailheadModule } from './modules/trailhead/trailhead.module';
 import { CertificatesModule } from './modules/certificates/certificates.module';
+import { InquiriesModule } from './modules/inquiries/inquiries.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { CertificatesModule } from './modules/certificates/certificates.module';
     ReportsModule,
     TrailheadModule,
     CertificatesModule,
+    InquiriesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

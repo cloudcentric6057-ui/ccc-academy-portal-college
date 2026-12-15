@@ -12,6 +12,19 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
+  const trustProxyRaw = (config.get<string>('TRUST_PROXY') || config.get<string>('TRUSTED_PROXIES') || '').trim();
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (trustProxyRaw === 'true' || trustProxyRaw === '1') {
+    expressApp.set('trust proxy', 1);
+  } else if (trustProxyRaw && trustProxyRaw !== 'false' && trustProxyRaw !== '0') {
+    expressApp.set(
+      'trust proxy',
+      trustProxyRaw.split(',').map((s) => s.trim()).filter(Boolean),
+    );
+  } else {
+    expressApp.set('trust proxy', false);
+  }
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },

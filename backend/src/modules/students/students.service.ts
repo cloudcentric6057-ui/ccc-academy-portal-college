@@ -655,7 +655,7 @@ export class StudentsService {
     return '\ufeff' + lines.join('\r\n');
   }
 
-  private async parseUploadRows(file: Express.Multer.File): Promise<string[][]> {
+  async parseUploadRows(file: Express.Multer.File): Promise<string[][]> {
     const ext = (file.originalname.split('.').pop() || '').toLowerCase();
     if (ext === 'xlsx' || ext === 'xls') {
       const wb = new ExcelJS.Workbook();

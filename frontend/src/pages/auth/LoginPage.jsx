@@ -321,11 +321,11 @@ export default function LoginPage({ initialMode = 'student' }) {
         {/* Top White Logo Card */}
         <div className="relative z-10 w-full bg-white rounded-[16.25px] px-[23px] py-[16px] shadow-[0_11.6px_34.8px_rgba(8,40,90,0.25)] flex items-center">
           <img
-            className="block h-auto w-[210px] xl:w-[227px] max-w-full"
+            className="block h-auto w-[210px] xl:w-[230px] max-w-full object-contain"
             src="/assets/cloudcentric-academy-logo.png"
-            alt="CloudCentric Academy — Where Industry Meets Academia."
-            width="227"
-            height="69"
+            alt="CloudCentric Academy"
+            width="230"
+            height="40"
           />
         </div>
 

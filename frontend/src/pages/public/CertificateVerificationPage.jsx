@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, Award, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { certificateVerificationService } from '../../services/certificate/certificateVerificationService.js';
 
 export default function CertificateVerificationPage() {
@@ -36,9 +36,15 @@ export default function CertificateVerificationPage() {
     <div className="min-h-screen bg-[#F4F8FA] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-xl bg-white rounded-[18px] border border-[#E8EEF1] shadow-[var(--shadow-card)] p-6 sm:p-8">
         <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#EDF2F5]">
-          <div className="flex items-center gap-2 text-[#1A6FE0] font-extrabold text-[15px]">
-            <Award size={20} />
-            <span>CloudCentric Academy Verification</span>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/assets/cloudcentric-academy-logo.png"
+              alt="CloudCentric Academy"
+              className="h-7 w-auto object-contain"
+            />
+            <span className="text-[12.5px] font-bold text-[#1A6FE0] border-l border-[#E2E8F0] pl-2.5">
+              Verification
+            </span>
           </div>
           <Link to="/login" className="text-[12.5px] font-semibold text-[#1A6FE0] hover:underline">
             Portal Sign In

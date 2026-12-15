@@ -25,9 +25,14 @@ import TrailheadProfile from '../src/components/trailhead/TrailheadProfile.jsx';
 import RecentTrailheadBadges from '../src/components/student-performance/RecentTrailheadBadges.jsx';
 import SearchableSelect from '../src/components/common/SearchableSelect.jsx';
 import RecordsExplorerPage from '../src/pages/student/RecordsExplorerPage.jsx';
+import Home from '../src/pages/Home.jsx';
 import CertificateVerificationPage from '../src/pages/public/CertificateVerificationPage.jsx';
 import MySalesforceData from '../src/pages/student/MySalesforceData.jsx';
 import AdminSandboxMonitoringPage from '../src/pages/admin/AdminSandboxMonitoringPage.jsx';
+import AdminDashboardPage from '../src/pages/admin/AdminDashboardPage.jsx';
+import CoordinatorStudentsPage from '../src/components/coordinator/students/StudentsPage.jsx';
+import CoordinatorStudentDetailsPage from '../src/components/coordinator/students/details/StudentDetailsPage.jsx';
+import InquiriesPage from '../src/pages/admin/InquiriesPage.jsx';
 import { ConfirmProvider } from '../src/context/ConfirmContext.jsx';
 import { useGuardedDelete } from '../src/hooks/useGuardedDelete.js';
 import FormModal from '../src/components/common/FormModal.jsx';
@@ -35,6 +40,12 @@ import TrainersPage from '../src/pages/admin/TrainersPage.jsx';
 import CoordinatorsPage from '../src/pages/admin/CoordinatorsPage.jsx';
 import ProfilePage from '../src/pages/shared/ProfilePage.jsx';
 import PortalLayout from '../src/layouts/PortalLayout.jsx';
+import CoordinatorDashboardPage from '../src/pages/coordinator/CoordinatorDashboardPage.jsx';
+import CoordinatorSessionsPage from '../src/pages/coordinator/CoordinatorSessionsPage.jsx';
+import CoordinatorLeaderboardPage from '../src/pages/coordinator/CoordinatorLeaderboardPage.jsx';
+import CoordinatorTrailheadPage from '../src/pages/coordinator/CoordinatorTrailheadPage.jsx';
+import CoordinatorReportsPage from '../src/pages/coordinator/CoordinatorReportsPage.jsx';
+import CoordinatorProfilePage from '../src/components/coordinator/profile/CoordinatorProfilePage.jsx';
 import {
   StudentPerformancePage,
   StudentSessionsPage,
@@ -80,6 +91,42 @@ const mockCertRequest = vi.fn();
 const mockCertDownloadBlob = vi.fn();
 const mockCertVerifyPublic = vi.fn();
 const mockQueryRecords = vi.fn();
+const mockPublicInquirySubmit = vi.fn();
+const mockPublicInquiryPolicy = vi.fn();
+const mockAdminDashboard = vi.fn();
+const mockInquiriesList = vi.fn();
+const mockInquiriesUpdateStatus = vi.fn();
+const mockInquiriesRemove = vi.fn();
+const mockInquiriesGetSecurity = vi.fn();
+const mockInquiriesUpdateSecurity = vi.fn();
+const mockCoordinatorOverview = vi.fn();
+const mockCoordinatorDashboardLegacy = vi.fn();
+const mockCoordinatorStudentsList = vi.fn();
+const mockCoordinatorStudentsFilters = vi.fn();
+const mockCoordinatorStudentsGetOne = vi.fn();
+const mockCoordinatorStudentsCreate = vi.fn();
+const mockCoordinatorStudentsSync = vi.fn();
+const mockStudentDetailsProfile = vi.fn();
+const mockStudentDetailsStats = vi.fn();
+const mockStudentDetailsTrailhead = vi.fn();
+const mockStudentDetailsSandboxActivity = vi.fn();
+const mockStudentDetailsTrailheadTrend = vi.fn();
+const mockStudentDetailsSfRecords = vi.fn();
+const mockStudentDetailsSfMetadata = vi.fn();
+const mockStudentDetailsAttendance = vi.fn();
+const mockStudentDetailsSync = vi.fn();
+const mockStudentDetailsUpdateCert = vi.fn();
+const mockStudentDetailsUpdateDl = vi.fn();
+const mockCoordinatorSessionsList = vi.fn();
+const mockCoordinatorSessionsDetail = vi.fn();
+const mockCoordinatorSessionsUpdate = vi.fn();
+const mockCoordinatorLeaderboardGet = vi.fn();
+const mockCoordinatorTrailheadGet = vi.fn();
+const mockCoordinatorTrailheadRefresh = vi.fn();
+const mockCoordinatorReportsOverview = vi.fn();
+const mockCoordinatorReportsDownload = vi.fn();
+const mockCoordinatorProfileGet = vi.fn();
+const mockCoordinatorProfileChangePassword = vi.fn();
 
 vi.mock('../src/contexts/AuthContext.jsx', async (importOriginal) => {
   const actual = await importOriginal();
@@ -94,6 +141,82 @@ const mockToast = vi.fn();
 vi.mock('../src/context/ToastContext.jsx', () => ({
   useToast: () => mockToast,
   ToastProvider: ({ children }) => children,
+}));
+
+vi.mock('../src/services/coordinatorDashboardService.js', () => ({
+  coordinatorDashboardService: {
+    getOverview: (...args) => mockCoordinatorOverview(...args),
+  },
+}));
+
+vi.mock('../src/services/coordinatorStudentService.js', () => ({
+  coordinatorStudentService: {
+    list: (...args) => mockCoordinatorStudentsList(...args),
+    getFilters: (...args) => mockCoordinatorStudentsFilters(...args),
+    getOne: (...args) => mockCoordinatorStudentsGetOne(...args),
+    create: (...args) => mockCoordinatorStudentsCreate(...args),
+    update: vi.fn(),
+    remove: vi.fn(),
+    previewCsv: vi.fn(),
+    importCsv: vi.fn(),
+    syncSalesforce: (...args) => mockCoordinatorStudentsSync(...args),
+    exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+    downloadTemplateBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+}));
+
+vi.mock('../src/services/studentDetailsService.js', () => ({
+  studentDetailsService: {
+    getProfile: (...args) => mockStudentDetailsProfile(...args),
+    getStatistics: (...args) => mockStudentDetailsStats(...args),
+    getTrailhead: (...args) => mockStudentDetailsTrailhead(...args),
+    getSandboxActivity: (...args) => mockStudentDetailsSandboxActivity(...args),
+    getTrailheadTrend: (...args) => mockStudentDetailsTrailheadTrend(...args),
+    getSalesforceRecords: (...args) => mockStudentDetailsSfRecords(...args),
+    getSalesforceMetadata: (...args) => mockStudentDetailsSfMetadata(...args),
+    getAttendance: (...args) => mockStudentDetailsAttendance(...args),
+    syncSalesforce: (...args) => mockStudentDetailsSync(...args),
+    updateCertification: (...args) => mockStudentDetailsUpdateCert(...args),
+    updateCertificateStatus: (...args) => mockStudentDetailsUpdateDl(...args),
+  },
+}));
+
+vi.mock('../src/services/coordinatorSessionsService.js', () => ({
+  coordinatorSessionsService: {
+    list: (...args) => mockCoordinatorSessionsList(...args),
+    getDetail: (...args) => mockCoordinatorSessionsDetail(...args),
+    updateSession: (...args) => mockCoordinatorSessionsUpdate(...args),
+    exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+}));
+
+vi.mock('../src/services/coordinatorLeaderboardService.js', () => ({
+  coordinatorLeaderboardService: {
+    getLeaderboard: (...args) => mockCoordinatorLeaderboardGet(...args),
+    exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+}));
+
+vi.mock('../src/services/coordinatorTrailheadService.js', () => ({
+  coordinatorTrailheadService: {
+    getOverview: (...args) => mockCoordinatorTrailheadGet(...args),
+    refreshFromSalesforce: (...args) => mockCoordinatorTrailheadRefresh(...args),
+    exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+}));
+
+vi.mock('../src/services/coordinatorReportsService.js', () => ({
+  coordinatorReportsService: {
+    getOverview: (...args) => mockCoordinatorReportsOverview(...args),
+    downloadCsvBlob: (...args) => mockCoordinatorReportsDownload(...args),
+  },
+}));
+
+vi.mock('../src/services/coordinatorProfileService.js', () => ({
+  coordinatorProfileService: {
+    getProfile: (...args) => mockCoordinatorProfileGet(...args),
+    changePassword: (...args) => mockCoordinatorProfileChangePassword(...args),
+  },
 }));
 
 vi.mock('../src/services/portal.service.js', () => ({
@@ -133,6 +256,8 @@ vi.mock('../src/services/portal.service.js', () => ({
     list: vi.fn().mockResolvedValue([]),
   },
   dashboardService: {
+    admin: (...args) => mockAdminDashboard(...args),
+    coordinator: (...args) => mockCoordinatorDashboardLegacy(...args),
     student: vi.fn().mockResolvedValue({
       student: {
         assignedSandbox: { id: 'sbx-1', name: 'Student Developer Sandbox', orgId: '00DO100000SlSYfMAN' },
@@ -239,6 +364,17 @@ vi.mock('../src/services/portal.service.js', () => ({
     request: (...args) => mockCertRequest(...args),
     downloadBlob: (...args) => mockCertDownloadBlob(...args),
     verifyPublic: (...args) => mockCertVerifyPublic(...args),
+  },
+  publicInquiryService: {
+    securityPolicy: (...args) => mockPublicInquiryPolicy(...args),
+    submit: (...args) => mockPublicInquirySubmit(...args),
+  },
+  inquiriesService: {
+    list: (...args) => mockInquiriesList(...args),
+    updateStatus: (...args) => mockInquiriesUpdateStatus(...args),
+    remove: (...args) => mockInquiriesRemove(...args),
+    getSecuritySettings: (...args) => mockInquiriesGetSecurity(...args),
+    updateSecuritySettings: (...args) => mockInquiriesUpdateSecurity(...args),
   },
 }));
 
@@ -2527,5 +2663,1148 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       options[0].click();
     });
     expect(container.querySelector('button[aria-haspopup="listbox"]').textContent).toContain('Lead (Lead)');
+  });
+
+  it('renders CloudCentric Academy Homepage with all sections, interactive module tabs, FAQ accordion, and validated InquiryForm', async () => {
+    mockPublicInquirySubmit.mockReset();
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="academy-home" initialEntries={['/']}>
+          <Home />
+        </MemoryRouter>,
+      );
+    });
+
+    // Core sections & headings
+    expect(container.textContent).toContain('CloudCentric Infotech · Enterprise Tech & AI Academy');
+    expect(container.textContent).toContain('Where Industry Meets Academia');
+    expect(container.textContent).toContain('Deployment-Ready');
+    expect(container.textContent).toContain('Explore Programs');
+    expect(container.textContent).toContain('B.Tech, MCA, MBA & Graduates');
+    expect(container.textContent).toContain('Multi-Tech Consulting Faculty');
+    expect(container.textContent).toContain('Certified Enterprise Practitioners');
+    expect(container.textContent).toContain('60+');
+    expect(container.textContent).toContain('90 Hours');
+    expect(container.textContent).toContain('80%+ Policy');
+    expect(container.textContent).toContain('Private Academy Portal Included for Every Cohort');
+    expect(container.textContent).toContain('The CloudCentric Approach');
+    expect(container.textContent).toContain('Learn by building, not by watching');
+    expect(container.textContent).toContain('Delivery Models');
+    expect(container.textContent).toContain('Two ways to partner & learn');
+    expect(container.textContent).toContain('Multi-Platform Depth');
+    expect(container.textContent).toContain('Enterprise platforms. One career launchpad.');
+    expect(container.textContent).toContain('Career Pathways');
+    expect(container.textContent).toContain('Choose your track');
+    expect(container.textContent).toContain('Salesforce Admin & CRM');
+    expect(container.textContent).toContain('ServiceNow & Business Analysis');
+    expect(container.textContent).toContain('Structured Roadmap');
+    expect(container.textContent).toContain('From basics to a live project');
+    expect(container.textContent).toContain('Included for Enrolled Campuses');
+    expect(container.textContent).toContain('Private Academy Portal for Students & College Managers');
+    expect(container.textContent).toContain('Quality & Rigour');
+    expect(container.textContent).toContain('80%+ Attendance Verified Completion Certificates');
+    expect(container.textContent).toContain('Bring industry-led training to your campus.');
+    expect(container.textContent).toContain('Guided Portal Demo');
+    expect(container.textContent).toContain('Common questions answered');
+    expect(container.textContent).toContain('Will campus sessions clash with university timetables?');
+    expect(container.textContent).toContain('Talk to Our Academy Team');
+    expect(container.textContent).toContain('Direct Academy Desk');
+    expect(container.textContent).toContain('Leadership Contact');
+    expect(container.textContent).toContain('Partner Credentials');
+    expect(container.textContent).toContain('Enrolled Students & Coordinators');
+    expect(container.textContent).toContain('Sign in to the Academy Portal');
+    expect(container.textContent).toContain('Send Us an Inquiry');
+    expect(container.textContent).toContain('Salesforce Summit Partner');
+    expect(container.textContent).toContain('60+ Certified Consultants');
+    expect(container.textContent).toContain('Pradip Kr. Shukla');
+    expect(container.textContent).toContain('Book Campus Demo');
+    expect(container.textContent).toContain('Back to top ↑');
+
+    // Interactive module tab switching & inline expandable detail drawer
+    expect(container.textContent).toContain('Foundations & Core CRM');
+    const drawerToggleBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('View All 9 Modules'),
+    );
+    await act(async () => {
+      drawerToggleBtn.click();
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Hide All 9 Modules');
+    expect(container.textContent).toContain('Salesforce Platform Foundations');
+    expect(container.textContent).toContain('Capstone Project (Declarative)');
+
+    const industrialTab = Array.from(container.querySelectorAll('button[role="tab"]')).find((b) =>
+      b.textContent.includes('Industrial & Multi-Tech Track'),
+    );
+    await act(async () => {
+      industrialTab.click();
+    });
+    expect(container.textContent).toContain('Enterprise Development & Customization');
+    expect(container.textContent).toContain('Enterprise Apex Architecture');
+
+    // FAQ native details/summary accordion
+    const faqSummaries = Array.from(container.querySelectorAll('#faq summary'));
+    expect(faqSummaries.length).toBe(5);
+    const q2Summary = faqSummaries.find((s) =>
+      s.textContent.includes('Do students need prior coding experience?'),
+    );
+    await act(async () => {
+      q2Summary.click();
+    });
+    expect(container.textContent).toContain('No prior coding background is required');
+
+    // Clicking a Track tile pre-selects Preferred Technology Track in InquiryForm
+    const aiTrackTile = container.querySelector('button[data-prefill-track="Agentforce / AI Engineering"]');
+    await act(async () => {
+      aiTrackTile.click();
+    });
+    expect(container.querySelector('input[name="preferredTrack"]').value).toBe('Agentforce / AI Engineering');
+
+    // InquiryForm validation blocks empty submission
+    const form = container.querySelector('#contact form');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('Full Name is required');
+    expect(mockPublicInquirySubmit).not.toHaveBeenCalled();
+
+    // Fill valid inquiry and verify API failure shows error (no fake success)
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const fillInput = (id, val) => {
+      const el = container.querySelector(`#${id}`);
+      inputSetter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => {
+      fillInput('inquiry-fullName', 'Dr. Sneha Kulkarni');
+      fillInput('inquiry-email', 'sneha@coep.ac.in');
+      fillInput('inquiry-phone', '+91 9823012345');
+      fillInput('inquiry-organization', 'COEP Technological University');
+    });
+
+    mockPublicInquirySubmit.mockRejectedValueOnce(new Error('Network unavailable'));
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('Network unavailable');
+    expect(container.textContent).not.toContain('Thank you! Your inquiry has been received');
+
+    // Successful inquiry submission displays mailto + copy action buttons
+    mockPublicInquirySubmit.mockResolvedValueOnce({
+      ok: true,
+      inquiryId: 'inq-99',
+      message: 'Thank you! Your inquiry has been received by the CloudCentric Academy team.',
+    });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mockPublicInquirySubmit).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain('Thank you! Your inquiry has been received');
+    expect(container.querySelector('a[href^="mailto:academy@cccinfotech.com"]')).not.toBeNull();
+    expect(container.textContent).toContain('Copy Inquiry Details');
+  });
+
+  it('displays saved homepage inquiries on AdminDashboardPage and Admin InquiriesPage with detail modal', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'SUPER_ADMIN';
+    mockAuthState.user = { id: 'admin-1', fullName: 'Portal Admin', role: { code: 'SUPER_ADMIN' } };
+
+    const sampleInquiry = {
+      id: 'inq-101',
+      fullName: 'Dr. Sneha Kulkarni',
+      email: 'sneha@coep.ac.in',
+      phone: '+91 9823012345',
+      organization: 'COEP Technological University',
+      city: 'Pan-India',
+      inquiryType: 'University / College Partnership',
+      preferredTrack: 'Multi-Tech Campus Partnership',
+      message: '150 B.Tech students for August semester',
+      ipAddress: '122.176.158.93',
+      submissionStatus: 'RECEIVED',
+      submittedAt: '2026-12-15T07:15:00.000Z',
+      createdAt: '2026-12-15T07:15:00.000Z',
+    };
+
+    mockAdminDashboard.mockResolvedValueOnce({
+      totals: {
+        totalColleges: 4,
+        totalStudents: 180,
+        activeStudents: 170,
+        inactiveStudents: 10,
+        totalTrainers: 8,
+        totalCoordinators: 4,
+        totalSandboxes: 6,
+        activeSandboxes: 6,
+        totalInquiries: 1,
+        failedLoginCount: 0,
+      },
+      studentsByCollege: [],
+      studentsByBatch: [],
+      studentsBySandbox: [],
+      recentLoginActivity: [],
+      failedLoginAttempts: [],
+      recentInquiries: [sampleInquiry],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <AdminDashboardPage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Inquiries (1)');
+    expect(container.textContent).toContain('Recent Academy Inquiries');
+    expect(container.textContent).toContain('Dr. Sneha Kulkarni');
+    expect(container.textContent).toContain('COEP Technological University');
+    expect(container.textContent).toContain('122.176.158.93');
+    expect(container.textContent).toContain('RECEIVED');
+
+    mockInquiriesList.mockResolvedValueOnce({
+      items: [sampleInquiry],
+      total: 1,
+      page: 1,
+      pages: 1,
+      limit: 10,
+    });
+    mockInquiriesGetSecurity.mockResolvedValueOnce({
+      ipPreventionEnabled: true,
+      restrictionMinutes: 30,
+      maxSubmissionsPerIp: 1,
+      emailPreventionEnabled: true,
+      captchaEnabled: false,
+      trustedIps: ['203.0.113.99'],
+      trustedProxies: ['10.0.0.0/8'],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/inquiries']}>
+          <ConfirmProvider>
+            <InquiriesPage />
+          </ConfirmProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Website Inquiries');
+    expect(container.textContent).toContain('Inquiries (1)');
+    expect(container.textContent).toContain('Inquiry Security Settings');
+    expect(container.textContent).toContain('122.176.158.93');
+
+    const viewBtn = container.querySelector('button[aria-label="View inquiry from Dr. Sneha Kulkarni"]');
+    await act(async () => {
+      viewBtn.click();
+    });
+    expect(container.textContent).toContain('Inquiry from Dr. Sneha Kulkarni');
+    expect(container.textContent).toContain('Captured IP Address');
+
+    const closeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.trim() === 'Close',
+    );
+    await act(async () => {
+      closeBtn?.click();
+    });
+
+    const securityTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Inquiry Security Settings'),
+    );
+    await act(async () => {
+      securityTabBtn.click();
+    });
+
+    expect(container.textContent).toContain('Enable IP-based duplicate prevention');
+    expect(container.textContent).toContain('Restriction time interval (minutes)');
+    expect(container.textContent).toContain('Trusted IP addresses');
+
+    mockInquiriesUpdateSecurity.mockResolvedValueOnce({
+      ipPreventionEnabled: true,
+      restrictionMinutes: 30,
+      maxSubmissionsPerIp: 1,
+      emailPreventionEnabled: true,
+      captchaEnabled: true,
+      trustedIps: ['203.0.113.99'],
+      trustedProxies: ['10.0.0.0/8'],
+    });
+    const saveSecBtn = Array.from(container.querySelectorAll('button[type="submit"]')).find((b) =>
+      b.textContent.includes('Save Security Settings'),
+    );
+    await act(async () => {
+      saveSecBtn.click();
+    });
+    expect(mockInquiriesUpdateSecurity).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders CoordinatorSidebar with OVERVIEW, MY COLLEGE, INSIGHTS links, active highlights, RBAC isolation, and CoordinatorDashboard overview UI', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+    mockAuthState.user = {
+      id: 'coord-u1',
+      fullName: 'Dr. Priya',
+      role: { code: 'COLLEGE_COORDINATOR' },
+    };
+
+    const overviewPayload = {
+      overview: {
+        coordinator: { id: 'coord-1', fullName: 'Dr. Priya' },
+        college: { id: 'col-1', name: 'SRM Institute of Science & Technology — Chennai Campus', code: 'SRM-CHN' },
+        batchCount: 3,
+        totals: {
+          totalStudents: 126,
+          activeStudents: 123,
+          syncedToSalesforce: 117,
+          weeklyActiveStudents: 108,
+          weeklyActivePct: 88,
+          monthlyActiveStudents: 123,
+          monthlyActivePct: 100,
+          avgAttendancePct: 88,
+          sessionsAttended: 94,
+          sessionsDelivered: 135,
+        },
+      },
+      studentActivity: {
+        dailyActiveStudents: [
+          { date: '2 Nov', activeStudents: 88 },
+          { date: '6 Nov', activeStudents: 80 },
+        ],
+        weeklyActiveStudents: [
+          { week: '7 Oct', logins: 40 },
+          { week: '21 Oct', logins: 82 },
+        ],
+      },
+      leaderboard: [
+        { rank: 1, id: 's1', fullName: 'Divya Agarwal', initials: 'DA', batchCode: 'SRM-CHN-B1', trailheadRank: 'Explorer', totalPoints: 5815 },
+      ],
+      trailhead: {
+        totalPoints: 329925,
+        totalBadges: 2620,
+        totalTrailsCompleted: 321,
+        totalSuperbadges: 20,
+        rankDistribution: [
+          { rank: 'Hiker', count: 74, color: '#CBD5E1' },
+          { rank: 'Explorer', count: 49, color: '#1E82FF' },
+        ],
+      },
+      batches: [
+        {
+          id: 'b-1',
+          code: 'SRM-CHN-B1',
+          name: 'SRM-CHN-B1',
+          schedule: 'Morning (7–9 AM)',
+          trainerName: 'Karthik Raman',
+          studentsCount: 42,
+          completedSessions: 45,
+          totalSessions: 45,
+          progressPct: 100,
+          weeklyActivePct: 88,
+          attendancePct: 86,
+        },
+      ],
+      upcomingSessions: [
+        {
+          id: 'sess-1',
+          dayNumber: '1',
+          monthLabel: 'DEC',
+          title: 'Data storytelling',
+          moduleCode: 'M6',
+          dayOfWeek: 'Tue',
+          timeRange: '4:00 PM–6:00 PM',
+          trainerName: 'Neha Verma',
+          batchId: 'b-1',
+          batchCode: 'SRM-CHN-B1',
+          status: 'Live now',
+        },
+      ],
+      studentsAttention: [
+        {
+          id: 'stu-2',
+          fullName: 'Siddharth Joshi',
+          initials: 'SJ',
+          batchCode: 'SRM-CHN-B3',
+          reason: 'No Sandbox login for 26 days',
+        },
+      ],
+      curriculumProgress: [
+        { code: 'M1', title: 'Platform Foundations', label: 'M1 · Platform Foundations', completed: 12, total: 12, pct: 100, status: 'COMPLETED' },
+        { code: 'M4', title: 'Business Analysis', label: 'M4 · Business Analysis', completed: 11, total: 15, pct: 73, status: 'IN_PROGRESS' },
+      ],
+    };
+
+    mockCoordinatorOverview.mockResolvedValueOnce(overviewPayload);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/dashboard']}>
+          <Routes>
+            <Route
+              path="/coordinator/dashboard"
+              element={
+                <PortalLayout title="Coordinator Dashboard">
+                  <CoordinatorDashboardPage />
+                </PortalLayout>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    const sidebar = container.querySelector('aside[aria-label="Coordinator Navigation"]');
+    expect(sidebar).not.toBeNull();
+    expect(sidebar.textContent).toContain('OVERVIEW');
+    expect(sidebar.textContent).toContain('MY COLLEGE');
+    expect(sidebar.textContent).toContain('INSIGHTS');
+    expect(sidebar.textContent).toContain('Dashboard');
+    expect(sidebar.textContent).toContain('Students');
+    expect(sidebar.textContent).toContain('Sessions');
+    expect(sidebar.textContent).toContain('Leaderboard');
+    expect(sidebar.textContent).toContain('Trailhead Tracking');
+    expect(sidebar.textContent).toContain('Reports');
+    expect(sidebar.textContent).not.toContain('My Salesforce Data');
+    expect(sidebar.textContent).not.toContain('Settings & RBAC');
+
+    const activeDashboardLink = sidebar.querySelector('nav a[href="/coordinator/dashboard"]');
+    expect(activeDashboardLink.getAttribute('aria-current')).toBe('page');
+    expect(activeDashboardLink.className).toContain('bg-[#E7F1FF]');
+
+    // Coordinator Dashboard right-side body sections
+    expect(container.textContent).toContain('Welcome, Dr. Priya');
+    expect(container.textContent).toContain('126');
+    expect(container.textContent).toContain('Daily active students');
+    expect(container.textContent).toContain('Weekly active students');
+    expect(container.textContent).toContain('Divya Agarwal');
+    expect(container.textContent).toContain('Trailhead tracking');
+    expect(container.textContent).toMatch(/3,?29,?925/);
+    expect(container.textContent).toContain('SRM-CHN-B1');
+    expect(container.textContent).toContain('Data storytelling');
+    expect(container.textContent).toContain('Live now');
+    expect(container.textContent).toContain('Students needs attention');
+    expect(container.textContent).toContain('Siddharth Joshi');
+    expect(container.textContent).toContain('M1 · Platform Foundations');
+    expect(container.textContent).toContain('M4 · Business Analysis');
+
+    // RBAC blocks Admin/Student routes for Coordinator
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/colleges']}>
+          <Routes>
+            <Route
+              path="/admin/colleges"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN']} title="Colleges">
+                  <div>Secret Admin Colleges</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/coordinator/dashboard" element={<div>Coordinator Home Redirect</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    expect(container.textContent).not.toContain('Secret Admin Colleges');
+    expect(container.textContent).toContain('Coordinator Home Redirect');
+  });
+
+  it('renders Coordinator Students Management UI with stats cards, filters, table, pagination, and interactive modals', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+    mockAuthState.user = {
+      id: 'coord-u1',
+      fullName: 'Dr. Priya',
+      role: { code: 'COLLEGE_COORDINATOR' },
+    };
+
+    const sampleRows = Array.from({ length: 12 }, (_, idx) => ({
+      id: `stu-${idx + 1}`,
+      studentId: `STU10${idx + 1}`,
+      fullName: idx === 0 ? 'Aarav Sharma' : `Learner ${idx + 1}`,
+      initials: idx === 0 ? 'AS' : `L${idx + 1}`,
+      email: idx === 0 ? 'aarav.sharma@srmist.edu.in' : `learner${idx + 1}@srmist.edu.in`,
+      mobileNumber: '+91 9876543210',
+      batchId: 'b-1',
+      batchCode: 'SRM-CHN-B1',
+      programmeName: idx % 2 === 0 ? 'MBA' : 'B.Tech',
+      salesforceCertified: idx === 1,
+      trailheadPoints: 2315 + idx * 10,
+      trailheadBadges: 20,
+      trailheadRank: 'Hiker',
+      sandboxLogins30d: 16 + idx,
+      attendancePct: 81 + (idx % 10),
+      lastSandboxLoginRelative: '2 days ago',
+      certificateDownloaded: idx === 3,
+      salesforceUsername: `stu${idx + 1}@cc-practice.org`,
+      sandboxName: 'SRM Sandbox',
+      trailblazerUsername: 'aaravsharma',
+    }));
+
+    mockCoordinatorStudentsList.mockResolvedValue({
+      college: { id: 'col-1', name: 'SRM Institute of Science & Technology', code: 'SRM' },
+      statistics: {
+        totalStudents: 126,
+        activeStudents: 124,
+        weeklyActive: 115,
+        weeklyActivePct: 93,
+        avgAttendancePct: 89,
+        totalSessionsDelivered: 57,
+        certificateDownloaded: 55,
+        certificateDownloadedPct: 44,
+        salesforceCertified: 46,
+        salesforceCertifiedPct: 37,
+      },
+      filters: {
+        batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1', courseId: 'c-1' }],
+        programmes: ['BCA', 'MCA', 'B.Tech', 'MBA'],
+      },
+      items: sampleRows,
+      pagination: { total: 126, page: 1, limit: 12, pages: 11, startIndex: 1, endIndex: 12 },
+    });
+
+    mockCoordinatorStudentsFilters.mockResolvedValue({
+      batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1', courseId: 'c-1' }],
+      programmes: ['BCA', 'MCA', 'B.Tech', 'MBA'],
+      courses: [{ id: 'c-1', code: 'B.Tech', name: 'B.Tech CSE' }],
+      trainers: [{ id: 't-1', fullName: 'Karthik Raman' }],
+      sandboxes: [{ id: 'sb-1', name: 'SRM Sandbox', orgId: '00D1' }],
+    });
+
+    mockCoordinatorStudentsGetOne.mockResolvedValue({
+      ...sampleRows[0],
+      summary: sampleRows[0],
+      loginHistory: [],
+      trailheadCertifications: [],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/students']}>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/coordinator/students" element={<CoordinatorStudentsPage />} />
+              <Route path="/coordinator/students/:studentId" element={<div>Navigated Student Details View</div>} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Students');
+    expect(container.textContent).toContain('Students of SRM Institute of Science & Technology');
+    expect(container.textContent).toContain('Sync all with Salesforce');
+    expect(container.textContent).toContain('Import CSV');
+    expect(container.textContent).toContain('Add student');
+    expect(container.textContent).toContain('126');
+    expect(container.textContent).toContain('115');
+    expect(container.textContent).toContain('89%');
+    expect(container.textContent).toContain('55');
+    expect(container.textContent).toContain('46');
+    expect(container.textContent).toContain('Aarav Sharma');
+    expect(container.textContent).toContain('aarav.sharma@srmist.edu.in');
+    expect(container.textContent).toContain('Showing 1–12 of 126');
+
+    // Clicking Add student button opens Add Student modal
+    const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Add student'),
+    );
+    await act(async () => {
+      addBtn.click();
+    });
+    expect(container.textContent).toContain('Register a new student in your college');
+    const closeAddBtn = container.querySelector('button[aria-label="Close modal"]');
+    await act(async () => {
+      closeAddBtn.click();
+    });
+
+    // Inline action icons column renders View, Sync, Edit, Lock buttons
+    expect(container.querySelector('button[aria-label="View Aarav Sharma"]')).not.toBeNull();
+    const syncRowBtn = container.querySelector('button[aria-label="Sync Aarav Sharma with Salesforce"]');
+    const editRowBtn = container.querySelector('button[aria-label="Edit Aarav Sharma"]');
+    const lockRowBtn = container.querySelector('button[aria-label="Lock Aarav Sharma"]');
+    expect(syncRowBtn).not.toBeNull();
+    expect(editRowBtn).not.toBeNull();
+    expect(lockRowBtn).not.toBeNull();
+
+    mockCoordinatorStudentsSync.mockResolvedValueOnce({
+      syncedCount: 1,
+      failedCount: 0,
+      skippedCount: 0,
+      results: [{ studentId: 'stu-1', fullName: 'Aarav Sharma', status: 'SYNCED', message: 'Synced Trailhead & Salesforce status.' }],
+    });
+    await act(async () => {
+      syncRowBtn.click();
+    });
+    expect(mockCoordinatorStudentsSync).toHaveBeenCalledWith({ studentIds: ['stu-1'] });
+
+    // Clicking Edit row button opens Edit Student modal
+    await act(async () => {
+      editRowBtn.click();
+    });
+    expect(container.textContent).toContain('Edit Student');
+    await act(async () => {
+      container.querySelector('button[aria-label="Close modal"]').click();
+    });
+
+    // Clicking a student row navigates to the dedicated Student Details page route
+    const firstRow = container.querySelector('tbody tr');
+    await act(async () => {
+      firstRow.click();
+    });
+    expect(container.textContent).toContain('Navigated Student Details View');
+  });
+
+  it('renders Coordinator StudentDetailsPage with profile header, cert toggles, 6 stats cards, charts, practice org, metadata, and attendance', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+
+    mockStudentDetailsProfile.mockResolvedValue({
+      student: {
+        id: 'stu-1',
+        studentId: 'SRM251000',
+        fullName: 'Aarav Sharma',
+        initials: 'AS',
+        email: 'aarav.sharma@srmist.edu.in',
+        mobileNumber: '+91 9372836630',
+        status: 'ACTIVE',
+        salesforceSynced: true,
+        college: { id: 'col-1', name: 'SRM Institute of Science & Technology — Chennai Campus' },
+        batch: { id: 'b-1', code: 'SRM-CHN-B1', schedule: 'Morning (7–9 AM)' },
+        trainerName: 'Karthik Raman',
+        programmeName: 'MBA',
+        salesforceUsername: 'aarav.sharma.tbiz@cc-practice.org',
+        trailblazerUsername: 'aaravsharma545',
+        trailheadProfileUrl: 'https://www.salesforce.com/trailblazer/aaravsharma545',
+      },
+      certificationStatus: {
+        salesforceCertified: false,
+        verifiedViaSalesforce: false,
+        certificationCount: 0,
+        manualOverride: null,
+      },
+      certificateDownloadStatus: {
+        certificateDownloaded: false,
+        certificateStatus: 'IN_PROGRESS',
+        manualOverride: null,
+      },
+    });
+    mockStudentDetailsStats.mockResolvedValue({
+      trailheadPoints: 3330,
+      trailheadRank: 'Explorer',
+      totalBadges: 26,
+      totalTrailsCompleted: 3,
+      totalSuperbadges: 0,
+      sandboxLogins30d: 15,
+      sandboxLoginsTotal: 46,
+      lastSandboxLoginRelative: '5 days ago',
+      attendancePct: 80,
+      presentCount: 34,
+      lateCount: 1,
+      absentCount: 9,
+      avgQuizScorePct: 73,
+      assessedModulesCount: 8,
+      salesforceRecordsTotal: 147,
+      leadsCount: 33,
+    });
+    mockStudentDetailsTrailhead.mockResolvedValue({ totalPoints: 3330, totalBadges: 26 });
+    mockStudentDetailsSandboxActivity.mockResolvedValue({
+      totalLast30Days: 15,
+      dailySeries: [{ date: '2 Nov', isoDate: '2026-11-02', logins: 2 }],
+    });
+    mockStudentDetailsTrailheadTrend.mockResolvedValue({
+      studentFirstName: 'Aarav',
+      hasHistoricalData: true,
+      series: [{ date: '13 Oct', studentPoints: 1800, batchAvgPoints: 2100 }],
+    });
+    mockStudentDetailsSfRecords.mockResolvedValue({
+      connected: true,
+      practiceOrg: { orgName: 'SRM Sandbox', orgId: '00D1', salesforceUsername: 'aarav.sharma.tbiz@cc-practice.org', salesforceUserId: '0051' },
+      lastSyncedAt: new Date().toISOString(),
+      items: [
+        { label: 'Leads', apiName: 'Lead', color: '#1A8CFF', count: 39 },
+        { label: 'Placement Drive', apiName: 'Placement_Drive__c', showApiName: true, color: '#D97706', count: 6 },
+      ],
+    });
+    mockStudentDetailsSfMetadata.mockImplementation((_id, moduleKey) => {
+      if (moduleKey) {
+        return Promise.resolve({
+          moduleDetail: {
+            moduleKey,
+            title: 'Validation Rules',
+            records: [{ ValidationName: 'Require_Email', SobjectType: 'Lead' }],
+          },
+        });
+      }
+      return Promise.resolve({
+        connected: true,
+        lastSyncedRelative: '10 min ago',
+        categories: [
+          { num: 1, name: 'All Object List', description: 'REST · Describe Global (sobjects)', moduleKey: 'objects:all', count: 136 },
+          { num: 4, name: 'All Validation Rules', description: 'Tooling · ValidationRule', moduleKey: 'validation-rules', count: 3 },
+        ],
+      });
+    });
+    mockStudentDetailsAttendance.mockResolvedValue({
+      records: [
+        { sessionNumber: 44, title: 'Capstone build & mentoring', moduleCode: 'M9', dateLabel: 'Thu, 26 Nov 2026', trainerName: 'Karthik Raman', attendance: 'Present' },
+      ],
+      totalRecords: 12,
+      showingAll: false,
+    });
+    mockStudentDetailsUpdateCert.mockResolvedValue({ certified: true, updatedByName: 'Dr. Priya', updatedAt: new Date().toISOString() });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/students/stu-1']}>
+          <Routes>
+            <Route path="/coordinator/students/:studentId" element={<CoordinatorStudentDetailsPage />} />
+            <Route path="/coordinator/students" element={<div>Students List Destination</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Aarav Sharma');
+    expect(container.textContent).toContain('Back to All students');
+    expect(container.textContent).toContain('Sync with Salesforce');
+    expect(container.textContent).toContain('Salesforce Certified');
+    expect(container.textContent).toContain('Certificate Downloaded');
+    expect(container.textContent).toContain('3,330');
+    expect(container.textContent).toContain('73%');
+    expect(container.textContent).toContain('Salesforce Sandbox login activity');
+    expect(container.textContent).toContain('Trailhead points trend');
+    expect(container.textContent).toContain('My Salesforce practice org');
+    expect(container.textContent).toContain('Placement_Drive__c');
+    expect(container.textContent).toContain('Salesforce org metadata');
+    expect(container.textContent).toContain('All Validation Rules');
+    expect(container.textContent).toContain('#44 · Capstone build & mentoring');
+
+    // Toggle Salesforce certification switch
+    const certSwitch = container.querySelector('button[aria-label="Toggle Salesforce Certified status"]');
+    await act(async () => {
+      certSwitch.click();
+    });
+    expect(mockStudentDetailsUpdateCert).toHaveBeenCalledWith('stu-1', true);
+
+    // Click metadata count opens cached metadata modal
+    const ruleBtn = container.querySelector('button[title="Inspect All Validation Rules"]');
+    await act(async () => {
+      ruleBtn.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(container.textContent).toContain('Require_Email');
+  });
+
+  it('renders CoordinatorSessionsPage with 4 summary cards, batch/status/module/date filters, sessions table, pagination, detail & edit modals', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+
+    const sampleSessions = Array.from({ length: 12 }, (_, idx) => ({
+      id: `b-1:${idx + 16}`,
+      batchId: 'b-1',
+      batchCode: idx % 2 === 0 ? 'SRM-CHN-B3' : 'SRM-CHN-B2',
+      sessionNumber: idx + 16,
+      title: idx === 0 ? 'Quotes & products' : `Session Topic ${idx + 16}`,
+      moduleCode: 'M3',
+      moduleName: 'Sales Cloud',
+      moduleLabel: 'M3 · Sales Cloud',
+      scheduledDate: '2026-12-07',
+      dateLabel: 'Mon, 7 Dec 2026',
+      timeRange: idx % 2 === 0 ? '7:00 AM – 9:00 AM' : '4:00 PM – 6:00 PM',
+      trainerName: idx % 2 === 0 ? 'Arjun Mehta' : 'Neha Verma',
+      status: 'UPCOMING',
+      attendancePct: null,
+    }));
+
+    mockCoordinatorSessionsList.mockResolvedValue({
+      college: { id: 'col-1', name: 'SRM Institute' },
+      summary: {
+        todayCount: 3,
+        next7DaysCount: 10,
+        totalSessions: 135,
+        completedSessions: 90,
+        deliveredPct: 67,
+        avgAttendancePct: 88,
+      },
+      filters: {
+        batches: [
+          { id: 'b-1', code: 'SRM-CHN-B3', name: 'Batch 3' },
+          { id: 'b-2', code: 'SRM-CHN-B2', name: 'Batch 2' },
+        ],
+        modules: [{ code: 'M3', name: 'Sales Cloud', label: 'M3 · Sales Cloud' }],
+      },
+      items: sampleSessions,
+      pagination: { total: 45, page: 1, limit: 12, pages: 4, startIndex: 1, endIndex: 12 },
+    });
+
+    mockCoordinatorSessionsDetail.mockResolvedValue({
+      session: sampleSessions[0],
+      roster: [
+        { studentId: 'stu-1', regNo: 'SRM001', fullName: 'Aarav Sharma', email: 'a@srm.edu', attendanceStatus: 'Present' },
+      ],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/sessions']}>
+          <CoordinatorSessionsPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Sessions');
+    expect(container.textContent).toContain('Upcoming and past sessions with attendance for your college');
+    expect(container.textContent).toContain('3');
+    expect(container.textContent).toContain('10');
+    expect(container.textContent).toContain('90');
+    expect(container.textContent).toContain('of 135 planned (67%)');
+    expect(container.textContent).toContain('88%');
+    expect(container.textContent).toContain('#16 · Quotes & products');
+    expect(container.textContent).toContain('Arjun Mehta');
+    expect(container.textContent).toContain('Showing 1–12 of 45');
+
+    // View session details opens SessionDetailModal
+    const viewBtn = container.querySelector('button[aria-label="View session #16 Quotes & products"]');
+    await act(async () => {
+      viewBtn.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(container.textContent).toContain('Student Attendance Roster (1)');
+    await act(async () => {
+      container.querySelector('button[aria-label="Close session details"]').click();
+    });
+
+    // Edit session opens EditSessionModal
+    const editBtn = container.querySelector('button[aria-label="Edit session #16 Quotes & products"]');
+    await act(async () => {
+      editBtn.click();
+    });
+    expect(container.textContent).toContain('Edit Session #16');
+  });
+
+  it('renders CoordinatorLeaderboardPage with 4 category tabs, podium cards, batch filter, 15/page table, and search', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+
+    const items = Array.from({ length: 15 }, (_, idx) => ({
+      rank: idx + 1,
+      studentId: `stu-${idx + 1}`,
+      fullName: idx === 0 ? 'Ananya Nair' : idx === 1 ? 'Pooja Patel' : idx === 2 ? 'Sneha Chatterjee' : `Learner ${idx + 1}`,
+      initials: idx === 0 ? 'AN' : idx === 1 ? 'PP' : idx === 2 ? 'SC' : `L${idx + 1}`,
+      email: `learner${idx + 1}@srmist.edu.in`,
+      batchCode: 'SRM-CHN-B1',
+      trailheadRank: idx < 8 ? 'Explorer' : 'Hiker',
+      trailheadPoints: 5850 - idx * 60,
+      badgesCount: 53 - idx,
+      attendancePct: 100,
+      sandboxLogins30d: 18,
+      scoreLabel: idx === 0 ? '5,850' : idx === 1 ? '5,790' : '5,715',
+    }));
+
+    mockCoordinatorLeaderboardGet.mockResolvedValue({
+      college: { id: 'col-1', name: 'SRM Institute' },
+      category: 'attendance',
+      filters: {
+        batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1' }],
+      },
+      topThree: items.slice(0, 3),
+      items,
+      pagination: { total: 123, page: 1, limit: 15, pages: 9, startIndex: 1, endIndex: 15 },
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/leaderboard']}>
+          <CoordinatorLeaderboardPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Leaderboard');
+    expect(container.textContent).toContain('Attendance %');
+    expect(container.textContent).toContain('Sandbox logins (30d)');
+    expect(container.textContent).toContain('Trailhead points');
+    expect(container.textContent).toContain('Badges');
+    expect(container.textContent).toContain('1ST');
+    expect(container.textContent).toContain('2ND');
+    expect(container.textContent).toContain('3RD');
+    expect(container.textContent).toContain('Ananya Nair');
+    expect(container.textContent).toContain('Pooja Patel');
+    expect(container.textContent).toContain('Sneha Chatterjee');
+    expect(container.textContent).toContain('Showing 1–15 of 123');
+
+    // Switch category tab triggers new fetch
+    const pointsTab = Array.from(container.querySelectorAll('button[role="tab"]')).find((b) =>
+      b.textContent.includes('Trailhead points'),
+    );
+    await act(async () => {
+      pointsTab.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockCoordinatorLeaderboardGet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ category: 'points', page: 1, limit: 15 }),
+    );
+  });
+
+  it('renders CoordinatorTrailheadPage with 4 KPI cards, weekly bar chart, rank donut, profiles table, and Refresh from Salesforce', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+
+    const rows = Array.from({ length: 12 }, (_, idx) => ({
+      id: `stu-${idx + 1}`,
+      studentId: `REG-${idx + 1}`,
+      fullName: idx === 0 ? 'Aarav Sharma' : `Learner ${idx + 1}`,
+      initials: idx === 0 ? 'AS' : `L${idx + 1}`,
+      email: `learner${idx + 1}@srmist.edu.in`,
+      batchCode: 'SRM-CHN-B1',
+      trailblazerUsername: idx === 0 ? 'aaravsharma426' : `user${idx + 1}`,
+      profileUrl: idx === 0 ? 'https://www.salesforce.com/trailblazer/aaravsharma426' : `https://www.salesforce.com/trailblazer/user${idx + 1}`,
+      rank: idx < 6 ? 'Explorer' : 'Hiker',
+      totalPoints: 3210 + idx * 50,
+      totalBadges: 26,
+      totalTrailsCompleted: 3,
+      totalSuperbadges: 0,
+      sevenDayGain: 395,
+    }));
+
+    mockCoordinatorTrailheadGet.mockResolvedValue({
+      college: { id: 'col-1', name: 'SRM Institute' },
+      summary: {
+        totalPoints: 344845,
+        avgPoints: 2781,
+        totalBadges: 2829,
+        totalTrailsCompleted: 350,
+        totalSuperbadges: 25,
+        linkedProfilesCount: 124,
+        totalStudentsCount: 124,
+        lastSyncedAt: new Date().toISOString(),
+      },
+      weeklyPoints: [
+        { weekLabel: '27 Nov', points: 54000 },
+        { weekLabel: '4 Dec', points: 59000 },
+      ],
+      rankDistribution: [
+        { rank: 'Hiker', count: 67, pct: 54, color: '#CBD5E1' },
+        { rank: 'Explorer', count: 57, pct: 46, color: '#1E88E5' },
+      ],
+      totalRankedStudents: 124,
+      filters: {
+        batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1' }],
+        ranks: ['Explorer', 'Hiker'],
+      },
+      items: rows,
+      pagination: { total: 124, page: 1, limit: 12, pages: 11, startIndex: 1, endIndex: 12 },
+    });
+
+    mockCoordinatorTrailheadRefresh.mockResolvedValue({
+      syncedCount: 124,
+      skippedCount: 0,
+      failedCount: 0,
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/trailhead']}>
+          <CoordinatorTrailheadPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Trailhead Tracking');
+    expect(container.textContent).toContain('Refresh from Salesforce');
+    expect(container.textContent).toMatch(/3,?44,?845/);
+    expect(container.textContent).toContain('2,829');
+    expect(container.textContent).toContain('350');
+    expect(container.textContent).toContain('25');
+    expect(container.textContent).toContain('Points earned per week');
+    expect(container.textContent).toContain('Trailhead rank distribution');
+    expect(container.textContent).toContain('Student Trailhead profiles');
+    expect(container.textContent).toContain('@aaravsharma426');
+    expect(container.textContent).toContain('+395');
+    expect(container.textContent).toContain('Showing 1–12 of 124');
+
+    // Trigger Refresh from Salesforce
+    const refreshBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Refresh from Salesforce'),
+    );
+    await act(async () => {
+      refreshBtn.click();
+    });
+    expect(mockCoordinatorTrailheadRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders CoordinatorReportsPage with all 7 report cards, global batch filter, Attendance Matrix batch picker, and CSV downloads', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+
+    mockCoordinatorReportsOverview.mockResolvedValue({
+      college: { id: 'col-1', name: 'SRM Institute' },
+      batches: [
+        { id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch A' },
+        { id: 'b-2', code: 'SRM-CHN-B2', name: 'Batch B' },
+      ],
+      reports: [
+        { key: 'student_master_list', rowCount: 42 },
+        { key: 'trailhead_tracking', rowCount: 42 },
+        { key: 'sandbox_login_activity', rowCount: 42 },
+        { key: 'attendance_summary', rowCount: 42 },
+        { key: 'attendance_matrix', rowCount: 42 },
+        { key: 'session_schedule', rowCount: 90 },
+        { key: 'salesforce_practice_org_data', rowCount: 42 },
+      ],
+    });
+
+    mockCoordinatorReportsDownload.mockResolvedValue(new Blob(['col1,col2\n1,2'], { type: 'text/csv' }));
+    if (!URL.createObjectURL) URL.createObjectURL = vi.fn(() => 'blob:mock');
+    if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/coordinator/reports']}>
+          <CoordinatorReportsPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Reports');
+    expect(container.textContent).toContain('Student master list');
+    expect(container.textContent).toContain('Trailhead tracking');
+    expect(container.textContent).toContain('Sandbox login activity');
+    expect(container.textContent).toContain('Attendance summary');
+    expect(container.textContent).toContain('Attendance matrix (by batch)');
+    expect(container.textContent).toContain('Session schedule');
+    expect(container.textContent).toContain('Salesforce practice-org data');
+
+    const downloadButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent.includes('Download CSV'),
+    );
+    expect(downloadButtons).toHaveLength(7);
+
+    // Click Download CSV on the first card (student_master_list)
+    await act(async () => {
+      downloadButtons[0].click();
+    });
+    expect(mockCoordinatorReportsDownload).toHaveBeenCalledWith('student_master_list', 'all');
+
+    // Click Download CSV on Attendance matrix (index 4) passes selected batch b-1
+    await act(async () => {
+      downloadButtons[4].click();
+    });
+    expect(mockCoordinatorReportsDownload).toHaveBeenCalledWith('attendance_matrix', 'b-1');
+  });
+
+  it('renders Coordinator ProfilePage with dynamic profile details, show/hide toggles, client validation, and password update', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'COLLEGE_COORDINATOR';
+    mockAuthState.refreshUser = vi.fn();
+    mockAuthState.user = { id: 'u-coord', fullName: 'Dr. Priya Nair', role: { code: 'COLLEGE_COORDINATOR' } };
+
+    mockCoordinatorProfileGet.mockResolvedValue({
+      id: 'coord-1',
+      fullName: 'Dr. Priya Nair',
+      initials: 'PN',
+      roleLabel: 'College Manager',
+      title: 'Programme Coordinator',
+      email: 'priya.nair@srmist.edu.in',
+      mobileNumber: '+91 9584246978',
+      collegeName: 'SRM Institute of Science & Technology — Chennai Campus',
+      status: 'ACTIVE',
+      hasPassword: true,
+    });
+    mockCoordinatorProfileChangePassword.mockResolvedValue({
+      ok: true,
+      message: 'Password updated successfully.',
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/profile']}>
+          <ProfilePage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('My profile');
+    expect(container.textContent).toContain('Your account details and security settings');
+    expect(container.textContent).toContain('PN');
+    expect(container.textContent).toContain('Dr. Priya Nair');
+    expect(container.textContent).toContain('College Manager');
+    expect(container.textContent).toContain('Active');
+    expect(container.textContent).toContain('priya.nair@srmist.edu.in');
+    expect(container.textContent).toContain('+91 9584246978');
+    expect(container.textContent).toContain('Programme Coordinator');
+    expect(container.textContent).toContain('Change password');
+    expect(container.textContent).toContain('At least 8 characters, with letters and numbers.');
+
+    const curInput = container.querySelector('#coord-current-password');
+    const newInput = container.querySelector('#coord-new-password');
+    const confInput = container.querySelector('#coord-confirm-password');
+    const showCurBtn = container.querySelector('button[aria-label="Show Current password"]');
+
+    expect(curInput.type).toBe('password');
+    await act(async () => {
+      showCurBtn.click();
+    });
+    expect(curInput.type).toBe('text');
+
+    // Submit with mismatched passwords triggers client-side validation error
+    const setVal = (el, v) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    await act(async () => {
+      setVal(curInput, 'OldPass123');
+      setVal(newInput, 'NewPass123');
+      setVal(confInput, 'Different123');
+    });
+    const form = container.querySelector('form');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toContain('Passwords do not match.');
+    expect(mockCoordinatorProfileChangePassword).not.toHaveBeenCalled();
+
+    // Valid matching passwords submits cleanly
+    await act(async () => {
+      setVal(confInput, 'NewPass123');
+    });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockCoordinatorProfileChangePassword).toHaveBeenCalledWith({
+      currentPassword: 'OldPass123',
+      newPassword: 'NewPass123',
+      confirmNewPassword: 'NewPass123',
+    });
+    expect(container.textContent).toContain('Password updated successfully.');
   });
 });
