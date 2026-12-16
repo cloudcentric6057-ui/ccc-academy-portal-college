@@ -1,15 +1,18 @@
 import React from 'react';
 import { Activity, Award, Calendar, Database, Star, Target } from 'lucide-react';
 
-export default function StudentStatisticsCards({ statistics }) {
+export default function StudentStatisticsCards({ statistics, verified = true }) {
   const s = statistics || {};
+  const isVerified = verified && s.salesforceVerified !== false;
 
   const cards = [
     {
       key: 'trailheadPoints',
       label: 'Trailhead points',
-      value: Number(s.trailheadPoints || 0).toLocaleString(),
-      subtext: s.trailheadRank || 'Scout',
+      value: s.trailheadPoints !== null && s.trailheadPoints !== undefined
+        ? Number(s.trailheadPoints).toLocaleString()
+        : '--',
+      subtext: s.trailheadRank || 'Not linked',
       icon: Award,
       iconBg: 'bg-[#F3EEFE]',
       iconColor: 'text-[#7C3AED]',
@@ -17,7 +20,9 @@ export default function StudentStatisticsCards({ statistics }) {
     {
       key: 'badges',
       label: 'Badges',
-      value: Number(s.totalBadges || 0).toLocaleString(),
+      value: s.totalBadges !== null && s.totalBadges !== undefined
+        ? Number(s.totalBadges).toLocaleString()
+        : '--',
       subtext: `${s.totalTrailsCompleted || 0} trails · ${s.totalSuperbadges || 0} superbadges`,
       icon: Star,
       iconBg: 'bg-[#FEF6E7]',
@@ -26,8 +31,12 @@ export default function StudentStatisticsCards({ statistics }) {
     {
       key: 'sandboxLogins30d',
       label: 'Sandbox logins (30d)',
-      value: Number(s.sandboxLogins30d || 0).toLocaleString(),
-      subtext: `${s.sandboxLoginsTotal || 0} total · last Sandbox login ${s.lastSandboxLoginRelative || 'Never'}`,
+      value: isVerified && s.sandboxLogins30d !== null && s.sandboxLogins30d !== undefined
+        ? Number(s.sandboxLogins30d).toLocaleString()
+        : '--',
+      subtext: isVerified
+        ? `${s.sandboxLoginsTotal || 0} total · last Sandbox login ${s.lastSandboxLoginRelative || 'Never'}`
+        : 'Not Available (Unverified)',
       icon: Activity,
       iconBg: 'bg-[#EBF4FF]',
       iconColor: 'text-[#1E88E5]',
@@ -44,7 +53,7 @@ export default function StudentStatisticsCards({ statistics }) {
     {
       key: 'avgQuizScore',
       label: 'Avg quiz score',
-      value: s.avgQuizScorePct !== null && s.avgQuizScorePct !== undefined ? `${s.avgQuizScorePct}%` : '—',
+      value: s.avgQuizScorePct !== null && s.avgQuizScorePct !== undefined ? `${s.avgQuizScorePct}%` : '--',
       subtext: `${s.assessedModulesCount ?? 0} modules assessed`,
       icon: Target,
       iconBg: 'bg-[#E6F7FA]',
@@ -53,8 +62,10 @@ export default function StudentStatisticsCards({ statistics }) {
     {
       key: 'salesforceRecords',
       label: 'Salesforce records',
-      value: Number(s.salesforceRecordsTotal || 0).toLocaleString(),
-      subtext: `${s.leadsCount ?? 0} leads`,
+      value: isVerified && s.salesforceRecordsTotal !== null && s.salesforceRecordsTotal !== undefined
+        ? Number(s.salesforceRecordsTotal).toLocaleString()
+        : '--',
+      subtext: isVerified ? `${s.leadsCount ?? 0} leads` : 'Not Available (Unverified)',
       icon: Database,
       iconBg: 'bg-[#FEECEC]',
       iconColor: 'text-[#DC2626]',

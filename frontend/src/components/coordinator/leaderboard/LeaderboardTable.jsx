@@ -41,8 +41,8 @@ function RankCircle({ rank }) {
   );
 }
 
-function TrailheadRankBadge({ rank }) {
-  const label = rank || 'Scout';
+function TrailheadRankBadge({ rank, fallbackLabel = 'Not Linked' }) {
+  const label = rank || fallbackLabel;
   const lower = label.toLowerCase();
 
   let cls = 'bg-[#F1F5F9] text-[#475569]';
@@ -69,6 +69,8 @@ export default function LeaderboardTable({
   search = '',
   loading = false,
   exporting = false,
+  unavailableLabel = '--',
+  rankFallbackLabel,
   onSearchChange,
   onPageChange,
   onExportCsv,
@@ -214,23 +216,34 @@ export default function LeaderboardTable({
                     </td>
 
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      <TrailheadRankBadge rank={row.trailheadRank} />
+                      <TrailheadRankBadge
+                        rank={row.trailheadRank}
+                        fallbackLabel={rankFallbackLabel || (unavailableLabel === 'N/A' ? 'N/A' : 'Not Linked')}
+                      />
                     </td>
 
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-                      {Number(row.trailheadPoints ?? 0).toLocaleString()}
+                      {row.trailheadPoints !== null && row.trailheadPoints !== undefined
+                        ? Number(row.trailheadPoints).toLocaleString()
+                        : unavailableLabel}
                     </td>
 
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-                      {Number(row.badgesCount ?? 0)}
+                      {row.badgesCount !== null && row.badgesCount !== undefined
+                        ? Number(row.badgesCount)
+                        : unavailableLabel}
                     </td>
 
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-                      {Number(row.attendancePct ?? 0)}%
+                      {row.attendancePct === null || row.attendancePct === undefined
+                        ? unavailableLabel
+                        : `${Number(row.attendancePct)}%`}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-                      {Number(row.sandboxLogins30d ?? 0)}
+                      {row.salesforceVerified === false || row.sandboxLogins30d === null || row.sandboxLogins30d === undefined
+                        ? unavailableLabel
+                        : Number(row.sandboxLogins30d)}
                     </td>
                   </tr>
                 );

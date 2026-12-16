@@ -5,11 +5,17 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { LoginStatus, OrgKind, RecordStatus, VerificationStatus } from '@prisma/client';
+import { LoginStatus, OrgKind, RecordStatus, RoleCode, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  SF_STATUS_LABELS,
+} from '../salesforce-api/salesforce-verification.service';
 import { CreateStudentInput, StudentsService } from './students.service';
 import { fetchPublicTrailheadProfile } from '../trailhead/trailhead-public.client';
 import { persistTrailheadSyncPayload } from '../trailhead/trailhead-persistence.helper';
@@ -17,10 +23,12 @@ import { persistTrailheadSyncPayload } from '../trailhead/trailhead-persistence.
 export interface CoordinatorStudentsQuery {
   page?: number;
   limit?: number;
+  collegeId?: string;
   batchId?: string;
   search?: string;
   salesforceCertified?: string;
   certificateDownloaded?: string;
+  salesforceVerificationStatus?: string;
   programme?: string;
   sortBy?: string;
   sortOrder?: string;
@@ -31,6 +39,7 @@ export interface CoordinatorCreateStudentInput {
   fullName: string;
   email: string;
   mobileNumber: string;
+  collegeId?: string;
   courseId?: string;
   batchId: string;
   trainerId?: string;
@@ -49,6 +58,7 @@ export interface CoordinatorUpdateStudentInput {
   fullName?: string;
   email?: string;
   mobileNumber?: string;
+  collegeId?: string;
   courseId?: string;
   batchId?: string;
   trainerId?: string;
@@ -120,7 +130,14 @@ export class CoordinatorStudentsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly studentsService: StudentsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
+
+  private isGlobalAdminUser(user?: AuthenticatedContextUser): boolean {
+    return (
+      user?.roleCode === RoleCode.SUPER_ADMIN || user?.roleCode === RoleCode.ADMIN
+    );
+  }
 
   private assertCoordinatorCollege(user: AuthenticatedContextUser): string {
     if (!user?.collegeId) {
@@ -129,7 +146,19 @@ export class CoordinatorStudentsService {
     return user.collegeId;
   }
 
-  private async loadCollegeDataset(collegeId: string, batchFilterId?: string) {
+  private resolveCollegeScope(
+    user: AuthenticatedContextUser,
+    requestedCollegeId?: string,
+  ): string | undefined {
+    if (this.isGlobalAdminUser(user)) {
+      return requestedCollegeId && requestedCollegeId !== 'all'
+        ? requestedCollegeId.trim()
+        : undefined;
+    }
+    return this.assertCoordinatorCollege(user);
+  }
+
+  private async loadCollegeDataset(collegeId?: string, batchFilterId?: string) {
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
@@ -137,14 +166,24 @@ export class CoordinatorStudentsService {
     const normalizedBatchId =
       batchFilterId && batchFilterId !== 'all' ? batchFilterId.trim() : undefined;
 
-    const [college, batches, courses, trainers, sandboxes, students] = await Promise.all([
-      this.prisma.college.findUnique({
-        where: { id: collegeId },
-        select: { id: true, name: true, code: true, status: true },
-      }),
+    const [colleges, college, batches, courses, trainers, sandboxes, students] = await Promise.all([
+      this.prisma.college?.findMany
+        ? this.prisma.college.findMany({
+            where: { deletedAt: null },
+            select: { id: true, name: true, code: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      collegeId
+        ? this.prisma.college.findUnique({
+            where: { id: collegeId },
+            select: { id: true, name: true, code: true, status: true },
+          })
+        : Promise.resolve(null),
       this.prisma.batch.findMany({
-        where: { collegeId, deletedAt: null },
+        where: { ...(collegeId ? { collegeId } : {}), deletedAt: null },
         include: {
+          college: { select: { id: true, name: true, code: true } },
           course: { select: { id: true, name: true, code: true } },
           trainer: { select: { id: true, fullName: true } },
           sandboxOrg: { select: { id: true, name: true, orgId: true } },
@@ -153,8 +192,8 @@ export class CoordinatorStudentsService {
         orderBy: { code: 'asc' },
       }),
       this.prisma.course.findMany({
-        where: { collegeId, deletedAt: null },
-        select: { id: true, name: true, code: true },
+        where: { ...(collegeId ? { collegeId } : {}), deletedAt: null },
+        select: { id: true, name: true, code: true, collegeId: true },
         orderBy: { name: 'asc' },
       }),
       this.prisma.trainer.findMany({
@@ -167,19 +206,20 @@ export class CoordinatorStudentsService {
           deletedAt: null,
           status: RecordStatus.ACTIVE,
           orgKind: OrgKind.SANDBOX,
-          OR: [{ collegeId }, { collegeId: null }],
+          ...(collegeId ? { OR: [{ collegeId }, { collegeId: null }] } : {}),
         },
-        select: { id: true, name: true, orgId: true, instanceUrl: true },
+        select: { id: true, name: true, orgId: true, instanceUrl: true, collegeId: true },
         orderBy: { name: 'asc' },
       }),
       this.prisma.student.findMany({
         where: {
-          collegeId,
+          ...(collegeId ? { collegeId } : {}),
           deletedAt: null,
           ...(normalizedBatchId ? { batchId: normalizedBatchId } : {}),
         },
         include: {
           user: { select: { id: true, trailblazerUsername: true, isActive: true } },
+          college: { select: { id: true, name: true, code: true } },
           course: { select: { id: true, name: true, code: true } },
           batch: {
             select: {
@@ -190,7 +230,17 @@ export class CoordinatorStudentsService {
             },
           },
           trainer: { select: { id: true, fullName: true } },
-          assignedSandbox: { select: { id: true, name: true, orgId: true, instanceUrl: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: {
             select: {
               id: true,
@@ -227,7 +277,7 @@ export class CoordinatorStudentsService {
       }),
     ]);
 
-    if (!college) {
+    if (collegeId && !college) {
       throw new NotFoundException('Assigned college not found.');
     }
 
@@ -248,7 +298,7 @@ export class CoordinatorStudentsService {
         ? this.prisma.loginHistory
             .findMany({
               where: {
-                collegeId,
+                ...(collegeId ? { collegeId } : {}),
                 studentId: { in: studentIds },
                 status: LoginStatus.SUCCESS,
                 createdAt: { gte: thirtyDaysAgo },
@@ -320,7 +370,27 @@ export class CoordinatorStudentsService {
     let totalAttended = 0;
     let totalMarked = 0;
 
+    const verificationMap =
+      this.sfVerification && students.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(students)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
     const rows = students.map((st: any) => {
+      const ev = verificationMap.get(st.id);
+      const sfVerified = ev
+        ? ev.verified
+        : st.verificationStatus === VerificationStatus.VERIFIED;
+      const sfStatus = ev
+        ? ev.status
+        : sfVerified
+          ? 'VERIFIED'
+          : st.verificationStatus === 'REVOKED'
+            ? 'REVOKED'
+            : st.verificationStatus === 'MISMATCH'
+              ? 'VERIFICATION_FAILED'
+              : 'PENDING_VERIFICATION';
+      const sfStatusLabel = ev?.statusLabel || SF_STATUS_LABELS[sfStatus] || 'Pending Verification';
+
       const completedForBatch = batchCompletedSessionsMap.get(st.batchId) ?? DEFAULT_DELIVERED_SESSIONS;
       const rawAtt = settingsMap.get(`student_attendance:${st.id}`);
 
@@ -347,27 +417,31 @@ export class CoordinatorStudentsService {
       totalAttended += attended;
       totalMarked += marked;
 
-      const certCount = Math.max(
-        st.trailheadCertifications?.length ?? 0,
-        st.trailheadProfile?.certificationCount ?? 0,
-      );
+      const certCount = sfVerified
+        ? Math.max(
+            st.trailheadCertifications?.length ?? 0,
+            st.trailheadProfile?.certificationCount ?? 0,
+          )
+        : 0;
       const certOverride = settingsMap.get(`student_certification_override:${st.id}`);
       const dlOverride = settingsMap.get(`student_certificate_download_override:${st.id}`);
-      const salesforceCertified =
-        certCount > 0 || (typeof certOverride?.certified === 'boolean' ? certOverride.certified : false);
+      const salesforceCertified = sfVerified
+        ? certCount > 0 || (typeof certOverride?.certified === 'boolean' ? certOverride.certified : false)
+        : null;
       const autoDownloaded =
         st.certificate?.certificateStatus === 'ISSUED' || downloadedSet.has(st.id);
       const certificateDownloaded =
         typeof dlOverride?.downloaded === 'boolean' ? dlOverride.downloaded : autoDownloaded;
 
-      const latestLoginDate =
-        latestLogin30dMap.get(st.id) ||
-        (st.lastSuccessfulLoginAt ? new Date(st.lastSuccessfulLoginAt) : null);
-      if (latestLoginDate && latestLoginDate >= sevenDaysAgo) {
+      const latestLoginDate = sfVerified
+        ? latestLogin30dMap.get(st.id) ||
+          (st.lastSuccessfulLoginAt ? new Date(st.lastSuccessfulLoginAt) : null)
+        : null;
+      if (sfVerified && latestLoginDate && latestLoginDate >= sevenDaysAgo) {
         weeklyActiveStudentIds.add(st.id);
       }
 
-      const sandboxLogins30d = logins30dCountMap.get(st.id) || 0;
+      const sandboxLogins30d = sfVerified ? logins30dCountMap.get(st.id) || 0 : null;
       const programmeName = extractProgrammeLabel(st.course || st.batch?.course);
       const trailblazerUsername =
         st.trailheadProfile?.trailblazerUsername || st.user?.trailblazerUsername || '';
@@ -381,8 +455,13 @@ export class CoordinatorStudentsService {
         mobileNumber: st.mobileNumber,
         status: st.status,
         verificationStatus: st.verificationStatus,
+        salesforceVerified: sfVerified,
+        salesforceVerificationStatus: sfStatus,
+        salesforceVerificationLabel: sfStatusLabel,
         enrollmentDate: st.enrollmentDate ? new Date(st.enrollmentDate).toISOString() : null,
         collegeId: st.collegeId,
+        collegeName: st.college?.name || '',
+        collegeCode: st.college?.code || '',
         batchId: st.batchId,
         batchCode: st.batch?.code || 'N/A',
         batchName: st.batch?.name || st.batch?.code || 'N/A',
@@ -397,8 +476,11 @@ export class CoordinatorStudentsService {
         salesforceEmail: st.salesforceEmail,
         salesforceUserId: st.salesforceUserId,
         trailblazerUsername,
+        trailheadProfileUrl: trailblazerUsername
+          ? `https://www.salesforce.com/trailblazer/${trailblazerUsername}`
+          : null,
         salesforceCertified,
-        salesforceCertificationCount: certCount,
+        salesforceCertificationCount: sfVerified ? certCount : null,
         trailheadPoints: st.trailheadProfile?.totalPoints ?? 0,
         trailheadBadges: st.trailheadProfile?.totalBadges ?? 0,
         trailheadRank: st.trailheadProfile?.currentRank ?? null,
@@ -410,7 +492,7 @@ export class CoordinatorStudentsService {
         attendanceAttended: attended,
         attendanceTotal: marked,
         lastSandboxLoginAt: latestLoginDate ? latestLoginDate.toISOString() : null,
-        lastSandboxLoginRelative: formatRelativeLogin(latestLoginDate, now),
+        lastSandboxLoginRelative: sfVerified ? formatRelativeLogin(latestLoginDate, now) : sfStatusLabel,
         certificateDownloaded,
         certificateStatus: st.certificate?.certificateStatus || 'IN_PROGRESS',
         certificateId: st.certificate?.certificateId || null,
@@ -419,15 +501,16 @@ export class CoordinatorStudentsService {
 
     const totalStudents = rows.length;
     const activeStudents = rows.filter((r) => r.status === RecordStatus.ACTIVE).length;
-    const weeklyActive = rows.filter((r) => weeklyActiveStudentIds.has(r.id)).length;
+    const verifiedStudents = rows.filter((r) => r.salesforceVerified).length;
+    const weeklyActive = rows.filter((r) => r.salesforceVerified && weeklyActiveStudentIds.has(r.id)).length;
     const weeklyActivePct = activeStudents > 0 ? Math.round((weeklyActive / activeStudents) * 100) : 0;
     const avgAttendancePct = totalMarked > 0 ? Math.round((totalAttended / totalMarked) * 100) : 0;
     const certificateDownloaded = rows.filter((r) => r.certificateDownloaded).length;
     const certificateDownloadedPct =
       totalStudents > 0 ? Math.round((certificateDownloaded / totalStudents) * 100) : 0;
-    const salesforceCertified = rows.filter((r) => r.salesforceCertified).length;
+    const salesforceCertified = rows.filter((r) => r.salesforceVerified && r.salesforceCertified === true).length;
     const salesforceCertifiedPct =
-      totalStudents > 0 ? Math.round((salesforceCertified / totalStudents) * 100) : 0;
+      verifiedStudents > 0 ? Math.round((salesforceCertified / verifiedStudents) * 100) : 0;
 
     const programmeSet = new Set<string>(DEFAULT_PROGRAMMES);
     for (const c of courses) {
@@ -439,6 +522,7 @@ export class CoordinatorStudentsService {
 
     return {
       college,
+      colleges,
       statistics: {
         totalStudents,
         activeStudents,
@@ -455,6 +539,8 @@ export class CoordinatorStudentsService {
         id: b.id,
         code: b.code,
         name: b.name,
+        collegeId: b.collegeId,
+        collegeCode: b.college?.code || '',
         programmeName: extractProgrammeLabel(b.course),
         courseId: b.course?.id || null,
         trainerId: b.trainer?.id || null,
@@ -475,6 +561,7 @@ export class CoordinatorStudentsService {
     const search = String(query.search || '').trim().toLowerCase();
     const certFilter = normalizeFilterChoice(query.salesforceCertified);
     const dlFilter = normalizeFilterChoice(query.certificateDownloaded);
+    const sfVerFilter = String(query.salesforceVerificationStatus || 'all').trim().toUpperCase();
     const progFilter = String(query.programme || 'all').trim();
 
     let filtered = rows.filter((r) => {
@@ -486,10 +573,13 @@ export class CoordinatorStudentsService {
           r.salesforceUsername.toLowerCase().includes(search);
         if (!matchesSearch) return false;
       }
-      if (certFilter === 'yes' && !r.salesforceCertified) return false;
-      if (certFilter === 'no' && r.salesforceCertified) return false;
+      if (certFilter === 'yes' && r.salesforceCertified !== true) return false;
+      if (certFilter === 'no' && r.salesforceCertified !== false) return false;
       if (dlFilter === 'yes' && !r.certificateDownloaded) return false;
       if (dlFilter === 'no' && r.certificateDownloaded) return false;
+      if (sfVerFilter && sfVerFilter !== 'ALL') {
+        if (String(r.salesforceVerificationStatus || '').toUpperCase() !== sfVerFilter) return false;
+      }
       if (progFilter && progFilter.toLowerCase() !== 'all') {
         if (r.programmeName.toLowerCase() !== progFilter.toLowerCase() && r.courseId !== progFilter) {
           return false;
@@ -506,13 +596,15 @@ export class CoordinatorStudentsService {
         case 'batch':
           return dir * a.batchCode.localeCompare(b.batchCode);
         case 'salesforceCertified':
-          return dir * (Number(a.salesforceCertified) - Number(b.salesforceCertified));
+          return dir * (Number(a.salesforceCertified === true) - Number(b.salesforceCertified === true));
         case 'trailheadPoints':
-          return dir * (a.trailheadPoints - b.trailheadPoints);
+          return dir * ((a.trailheadPoints ?? -1) - (b.trailheadPoints ?? -1));
         case 'sandboxLogins30d':
-          return dir * (a.sandboxLogins30d - b.sandboxLogins30d);
+          return dir * ((a.sandboxLogins30d ?? -1) - (b.sandboxLogins30d ?? -1));
         case 'attendancePct':
           return dir * (a.attendancePct - b.attendancePct);
+        case 'salesforceVerification':
+          return dir * String(a.salesforceVerificationLabel || '').localeCompare(String(b.salesforceVerificationLabel || ''));
         case 'lastSandboxLoginAt': {
           const ta = a.lastSandboxLoginAt ? new Date(a.lastSandboxLoginAt).getTime() : 0;
           const tb = b.lastSandboxLoginAt ? new Date(b.lastSandboxLoginAt).getTime() : 0;
@@ -530,7 +622,7 @@ export class CoordinatorStudentsService {
   }
 
   async list(user: AuthenticatedContextUser, query: CoordinatorStudentsQuery) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const collegeId = this.resolveCollegeScope(user, query.collegeId);
     const dataset = await this.loadCollegeDataset(collegeId, query.batchId);
     const filtered = this.filterAndSortRows(dataset.rows, query);
 
@@ -545,6 +637,7 @@ export class CoordinatorStudentsService {
       college: dataset.college,
       statistics: dataset.statistics,
       filters: {
+        colleges: dataset.colleges,
         batches: dataset.batches,
         programmes: dataset.programmes,
       },
@@ -560,8 +653,8 @@ export class CoordinatorStudentsService {
     };
   }
 
-  async getStatistics(user: AuthenticatedContextUser, batchId?: string) {
-    const collegeId = this.assertCoordinatorCollege(user);
+  async getStatistics(user: AuthenticatedContextUser, batchId?: string, collegeIdParam?: string) {
+    const collegeId = this.resolveCollegeScope(user, collegeIdParam);
     const dataset = await this.loadCollegeDataset(collegeId, batchId);
     return {
       college: dataset.college,
@@ -569,11 +662,12 @@ export class CoordinatorStudentsService {
     };
   }
 
-  async getFilters(user: AuthenticatedContextUser) {
-    const collegeId = this.assertCoordinatorCollege(user);
+  async getFilters(user: AuthenticatedContextUser, collegeIdParam?: string) {
+    const collegeId = this.resolveCollegeScope(user, collegeIdParam);
     const dataset = await this.loadCollegeDataset(collegeId);
     return {
       college: dataset.college,
+      colleges: dataset.colleges,
       batches: dataset.batches,
       programmes: dataset.programmes,
       courses: dataset.courses,
@@ -583,9 +677,10 @@ export class CoordinatorStudentsService {
   }
 
   async findOne(user: AuthenticatedContextUser, id: string) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const isGlobal = this.isGlobalAdminUser(user);
+    const scopedCollegeId = isGlobal ? undefined : this.assertCoordinatorCollege(user);
     const student = await this.prisma.student.findFirst({
-      where: { id, collegeId, deletedAt: null },
+      where: { id, ...(scopedCollegeId ? { collegeId: scopedCollegeId } : {}), deletedAt: null },
     });
     if (!student) {
       throw new NotFoundException('Student not found in your college.');
@@ -593,7 +688,7 @@ export class CoordinatorStudentsService {
 
     const [detail, dataset] = await Promise.all([
       this.studentsService.findOne(id),
-      this.loadCollegeDataset(collegeId, student.batchId),
+      this.loadCollegeDataset(student.collegeId, student.batchId),
     ]);
     const summaryRow = dataset.rows.find((r) => r.id === id) || null;
 
@@ -644,7 +739,22 @@ export class CoordinatorStudentsService {
     dto: CoordinatorCreateStudentInput,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    let collegeId: string;
+    if (this.isGlobalAdminUser(user)) {
+      const batch = dto.batchId
+        ? await this.prisma.batch.findFirst({
+            where: { id: dto.batchId, deletedAt: null },
+            select: { collegeId: true },
+          })
+        : null;
+      const resolved = batch?.collegeId || (dto.collegeId && dto.collegeId !== 'all' ? dto.collegeId : '');
+      if (!resolved) {
+        throw new BadRequestException('Please select a valid Batch or College.');
+      }
+      collegeId = resolved;
+    } else {
+      collegeId = this.assertCoordinatorCollege(user);
+    }
     const input: CreateStudentInput = {
       ...dto,
       collegeId,
@@ -662,18 +772,28 @@ export class CoordinatorStudentsService {
     dto: CoordinatorUpdateStudentInput,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const isGlobal = this.isGlobalAdminUser(user);
+    const scopedCollegeId = isGlobal ? undefined : this.assertCoordinatorCollege(user);
     const existing = await this.prisma.student.findFirst({
-      where: { id, collegeId, deletedAt: null },
+      where: { id, ...(scopedCollegeId ? { collegeId: scopedCollegeId } : {}), deletedAt: null },
       select: { id: true, userId: true, collegeId: true },
     });
     if (!existing) {
       throw new NotFoundException('Student not found in your college.');
     }
 
+    let nextCollegeId = existing.collegeId;
+    if (isGlobal && dto.batchId) {
+      const targetBatch = await this.prisma.batch.findFirst({
+        where: { id: dto.batchId, deletedAt: null },
+        select: { collegeId: true },
+      });
+      if (targetBatch?.collegeId) nextCollegeId = targetBatch.collegeId;
+    }
+
     const updated = await this.studentsService.update(
       id,
-      { ...dto, collegeId },
+      { ...dto, collegeId: nextCollegeId },
       user.userId,
       meta,
     );
@@ -690,9 +810,10 @@ export class CoordinatorStudentsService {
     id: string,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const isGlobal = this.isGlobalAdminUser(user);
+    const scopedCollegeId = isGlobal ? undefined : this.assertCoordinatorCollege(user);
     const existing = await this.prisma.student.findFirst({
-      where: { id, collegeId, deletedAt: null },
+      where: { id, ...(scopedCollegeId ? { collegeId: scopedCollegeId } : {}), deletedAt: null },
       select: { id: true },
     });
     if (!existing) {
@@ -702,7 +823,7 @@ export class CoordinatorStudentsService {
   }
 
   async exportCsv(user: AuthenticatedContextUser, query: CoordinatorStudentsQuery) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const collegeId = this.resolveCollegeScope(user, query.collegeId);
     const dataset = await this.loadCollegeDataset(collegeId, query.batchId);
     const filtered = this.filterAndSortRows(dataset.rows, query);
 
@@ -781,6 +902,7 @@ export class CoordinatorStudentsService {
     user: AuthenticatedContextUser,
     file: Express.Multer.File,
     options: {
+      collegeId?: string;
       batchId?: string;
       courseId?: string;
       assignedSandboxId?: string;
@@ -788,7 +910,7 @@ export class CoordinatorStudentsService {
     },
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const collegeId = this.resolveCollegeScope(user, options.collegeId);
     if (!file) {
       throw new BadRequestException('Please select a CSV or Excel (.xlsx) file to upload.');
     }
@@ -817,12 +939,12 @@ export class CoordinatorStudentsService {
 
     const [collegeBatches, collegeCourses, existingStudents, existingUsers] = await Promise.all([
       this.prisma.batch.findMany({
-        where: { collegeId, deletedAt: null },
-        select: { id: true, code: true, name: true, courseId: true, trainerId: true, sandboxOrgId: true },
+        where: { ...(collegeId ? { collegeId } : {}), deletedAt: null },
+        select: { id: true, code: true, name: true, collegeId: true, courseId: true, trainerId: true, sandboxOrgId: true },
         orderBy: { code: 'asc' },
       }),
       this.prisma.course.findMany({
-        where: { collegeId, deletedAt: null },
+        where: { ...(collegeId ? { collegeId } : {}), deletedAt: null },
         select: { id: true, code: true, name: true },
       }),
       this.prisma.student.findMany({
@@ -936,10 +1058,11 @@ export class CoordinatorStudentsService {
         trailblazerUsername,
         batchId: resolvedBatch?.id || '',
         batchCode: resolvedBatch?.code || rowBatchCode || 'N/A',
+        collegeId: (resolvedBatch as any)?.collegeId || collegeId,
         courseId: resolvedCourseId,
         status,
         reason,
-      });
+      } as any);
     }
 
     const validCount = previewRows.filter((r) => r.status === 'VALID').length;
@@ -972,13 +1095,14 @@ export class CoordinatorStudentsService {
       }
 
       try {
+        const rowCollegeId = (row as any).collegeId || collegeId;
         const created = await this.studentsService.create(
           {
             studentId: row.studentId,
             fullName: row.fullName,
             email: row.email,
             mobileNumber: row.mobileNumber,
-            collegeId,
+            collegeId: rowCollegeId,
             courseId: row.courseId,
             batchId: row.batchId,
             assignedSandboxId: options.assignedSandboxId,
@@ -1015,17 +1139,18 @@ export class CoordinatorStudentsService {
 
   async syncWithSalesforce(
     user: AuthenticatedContextUser,
-    body: { batchId?: string; studentIds?: string[] },
+    body: { collegeId?: string; batchId?: string; studentIds?: string[] },
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const collegeId = this.assertCoordinatorCollege(user);
-    if (this.syncLocks.has(collegeId)) {
+    const collegeId = this.resolveCollegeScope(user, body?.collegeId);
+    const lockKey = collegeId || 'global-admin';
+    if (this.syncLocks.has(lockKey)) {
       throw new ConflictException(
-        'Salesforce synchronization is already running for your college. Please wait for it to complete.',
+        'Salesforce synchronization is already running. Please wait for it to complete.',
       );
     }
 
-    this.syncLocks.add(collegeId);
+    this.syncLocks.add(lockKey);
     const startedAt = Date.now();
 
     try {
@@ -1037,7 +1162,7 @@ export class CoordinatorStudentsService {
 
       const students = await this.prisma.student.findMany({
         where: {
-          collegeId,
+          ...(collegeId ? { collegeId } : {}),
           deletedAt: null,
           ...(normalizedBatchId ? { batchId: normalizedBatchId } : {}),
           ...(requestedIds ? { id: { in: requestedIds } } : {}),
@@ -1171,13 +1296,16 @@ export class CoordinatorStudentsService {
 
       await this.auditLogs.logAction({
         userId: user.userId,
-        collegeId,
-        action: 'COORDINATOR_SALESFORCE_SYNC',
+        collegeId: collegeId || undefined,
+        action: this.isGlobalAdminUser(user)
+          ? 'ADMIN_SALESFORCE_SYNC'
+          : 'COORDINATOR_SALESFORCE_SYNC',
         metadata: {
           totalAttempted: students.length,
           syncedCount,
           failedCount,
           skippedCount,
+          collegeId: collegeId || 'all',
           batchId: normalizedBatchId || 'all',
         },
         ...meta,
@@ -1193,7 +1321,7 @@ export class CoordinatorStudentsService {
         results,
       };
     } finally {
-      this.syncLocks.delete(collegeId);
+      this.syncLocks.delete(lockKey);
     }
   }
 }

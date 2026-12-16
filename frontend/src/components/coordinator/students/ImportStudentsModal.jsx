@@ -14,7 +14,9 @@ import { coordinatorStudentService } from '../../../services/coordinatorStudentS
 export default function ImportStudentsModal({
   open,
   options = {},
+  defaultCollegeId = 'all',
   defaultBatchId = '',
+  service = coordinatorStudentService,
   onClose,
   onImported,
 }) {
@@ -47,7 +49,7 @@ export default function ImportStudentsModal({
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const blob = await coordinatorStudentService.downloadTemplateBlob();
+      const blob = await service.downloadTemplateBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -74,9 +76,10 @@ export default function ImportStudentsModal({
     try {
       const fd = new FormData();
       fd.append('file', pickedFile);
+      if (defaultCollegeId && defaultCollegeId !== 'all') fd.append('collegeId', defaultCollegeId);
       if (batchId) fd.append('batchId', batchId);
       fd.append('previewOnly', 'true');
-      const data = await coordinatorStudentService.previewCsv(fd);
+      const data = await service.previewCsv(fd);
       setPreview(data);
     } catch (err) {
       setError(err?.message || 'Unable to parse uploaded CSV file.');
@@ -92,9 +95,10 @@ export default function ImportStudentsModal({
     try {
       const fd = new FormData();
       fd.append('file', file);
+      if (defaultCollegeId && defaultCollegeId !== 'all') fd.append('collegeId', defaultCollegeId);
       if (batchId) fd.append('batchId', batchId);
       fd.append('previewOnly', 'false');
-      const data = await coordinatorStudentService.importCsv(fd);
+      const data = await service.importCsv(fd);
       setResult(data);
       onImported?.(data);
     } catch (err) {

@@ -9,11 +9,12 @@ import {
   Query,
   Body,
   Req,
+  Res,
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { RecordStatus, RoleCode } from '@prisma/client';
 import { CollegesService } from './colleges.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
@@ -51,12 +52,40 @@ class CreateCollegeDto {
   @IsValidPhone({ message: 'Please enter a valid mobile number (e.g. +91 9876543210).' })
   contactNumber!: string;
 
+  @IsOptional()
   @Trim()
   @IsString()
-  @IsNotEmpty({ message: 'Address is required.' })
   @MinLength(3, { message: 'Address must be at least 3 characters.' })
   @MaxLength(300)
-  address!: string;
+  address?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(120)
+  campusName?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  state?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  country?: string;
 
   @Trim()
   @IsString()
@@ -107,6 +136,34 @@ class UpdateCollegeDto {
   address?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(120)
+  campusName?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  state?: string;
+
+  @IsOptional()
+  @EmptyToUndefined()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  country?: string;
+
+  @IsOptional()
   @Trim()
   @IsString()
   @IsNotEmpty({ message: 'Coordinator Name cannot be empty.' })
@@ -149,6 +206,20 @@ export class CollegesController {
       }));
     }
     return this.colleges.list({ search, status, page, limit });
+  }
+
+  @Get('export-csv')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN)
+  @ApiOperation({ summary: 'Export filtered colleges list as CSV' })
+  async exportCsv(
+    @Res() res: Response,
+    @Query('search') search?: string,
+    @Query('status') status?: RecordStatus,
+  ) {
+    const csv = await this.colleges.exportCsv({ search, status });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="admin-colleges.csv"');
+    res.send(csv);
   }
 
   @Get(':id')

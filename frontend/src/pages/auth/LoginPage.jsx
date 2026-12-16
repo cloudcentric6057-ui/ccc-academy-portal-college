@@ -101,7 +101,7 @@ const HERO_FEATURES = [
 ];
 
 const LOGIN_INPUT_CLS =
-  'w-full min-h-[51px] px-3.5 py-3 bg-white border border-[#C3D1D8] rounded-[9.3px] text-[16px] leading-[1.25] text-[#1B2124] placeholder:text-[#7A8B93] transition-[border-color,box-shadow] duration-200 hover:border-[#9fb3bd] focus:outline-none focus:border-[#1A6FE0] focus:shadow-[0_0_0_3px_rgba(26,111,224,0.18)] aria-[invalid=true]:border-[#e5484d] aria-[invalid=true]:focus:shadow-[0_0_0_3px_rgba(229,72,77,0.2)]';
+  'w-full min-h-[42px] px-3.5 py-2 bg-white border border-[#C3D1D8] rounded-[9.3px] text-[14.5px] leading-[1.25] text-[#1B2124] placeholder:text-[#7A8B93] transition-[border-color,box-shadow] duration-200 hover:border-[#9fb3bd] focus:outline-none focus:border-[#1A6FE0] focus:shadow-[0_0_0_3px_rgba(26,111,224,0.18)] aria-[invalid=true]:border-[#e5484d] aria-[invalid=true]:focus:shadow-[0_0_0_3px_rgba(229,72,77,0.2)]';
 
 export default function LoginPage({ initialMode = 'student' }) {
   const { isAuthenticated, roleCode, adminLogin, studentLogin, trainerLogin, coordinatorLogin } = useAuth();
@@ -305,9 +305,9 @@ export default function LoginPage({ initialMode = 'student' }) {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F8FA] grid grid-cols-1 lg:grid-cols-[51.2%_48.8%]">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full bg-[#F4F8FA] grid grid-cols-1 lg:grid-cols-[51.2%_48.8%]">
       {/* Left Section – Branding and Information */}
-      <section className="login-art-bg hidden lg:flex flex-col justify-between relative overflow-hidden px-10 py-10 xl:px-14 xl:py-12 2xl:px-[65px] 2xl:py-[56px] text-white">
+      <section className="login-art-bg hidden lg:flex flex-col justify-between h-full relative overflow-hidden px-9 py-6 xl:px-12 xl:py-8 2xl:px-14 2xl:py-10 text-white">
         {/* Subtle decorative background circles */}
         <div
           aria-hidden="true"
@@ -319,9 +319,9 @@ export default function LoginPage({ initialMode = 'student' }) {
         />
 
         {/* Top White Logo Card */}
-        <div className="relative z-10 w-full bg-white rounded-[16.25px] px-[23px] py-[16px] shadow-[0_11.6px_34.8px_rgba(8,40,90,0.25)] flex items-center">
+        <div className="relative z-10 w-full bg-white rounded-[14px] px-5 py-3 shadow-[0_11.6px_34.8px_rgba(8,40,90,0.25)] flex items-center">
           <img
-            className="block h-auto w-[210px] xl:w-[230px] max-w-full object-contain"
+            className="block h-auto w-[185px] xl:w-[210px] max-w-full object-contain"
             src="/assets/cloudcentric-academy-logo.png"
             alt="CloudCentric Academy"
             width="230"
@@ -330,25 +330,25 @@ export default function LoginPage({ initialMode = 'student' }) {
         </div>
 
         {/* Hero Copy, Pillars & Feature List */}
-        <div className="relative z-10 mt-auto pt-12 xl:pt-16 pb-2">
-          <h1 className="max-w-[604px] text-[36px] xl:text-[42px] 2xl:text-[46.45px] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <div className="relative z-10 mt-auto pt-5 xl:pt-8 pb-1">
+          <h1 className="max-w-[580px] text-[30px] xl:text-[36px] 2xl:text-[42px] font-extrabold leading-[1.14] tracking-[-0.03em] text-white">
             Everything you need to learn, guide and grow.
           </h1>
-          <p className="max-w-[557px] mt-4 text-[16px] xl:text-[18.58px] leading-[1.6] text-white/92 font-normal">
+          <p className="max-w-[540px] mt-2.5 text-[14.5px] xl:text-[16px] leading-[1.5] text-white/92 font-normal">
             One place for students, college managers and administrators to follow sessions, attendance and progress — built around the people who use it.
           </p>
 
           {/* Three Information Cards */}
-          <div className="flex flex-wrap gap-4 mt-7 mb-7">
+          <div className="flex flex-wrap gap-3 mt-4 mb-4 xl:mt-5 xl:mb-5">
             {HERO_PILLARS.map((card) => (
               <div
                 key={card.title}
-                className="min-w-[144px] xl:min-w-[160px] rounded-[16.25px] bg-white/14 border border-white/[0.22] backdrop-blur-[4.6px] px-[21px] py-3"
+                className="min-w-[132px] xl:min-w-[150px] rounded-[14px] bg-white/14 border border-white/[0.22] backdrop-blur-[4.6px] px-4 py-2.5"
               >
-                <b className="block text-[24px] xl:text-[27.87px] font-extrabold leading-[1.45] text-white">
+                <b className="block text-[20px] xl:text-[24px] font-extrabold leading-[1.3] text-white">
                   {card.title}
                 </b>
-                <span className="block text-[13.5px] xl:text-[14px] font-semibold leading-[1.6] text-white/92">
+                <span className="block text-[12.5px] xl:text-[13.5px] font-semibold leading-[1.45] text-white/92">
                   {card.label}
                 </span>
               </div>
@@ -356,14 +356,14 @@ export default function LoginPage({ initialMode = 'student' }) {
           </div>
 
           {/* Platform Feature List */}
-          <ul className="list-none p-0 m-0 space-y-3">
+          <ul className="list-none p-0 m-0 space-y-2 xl:space-y-2.5">
             {HERO_FEATURES.map((feat) => (
               <li
                 key={feat}
-                className="flex items-center gap-3 text-[15px] xl:text-[16.25px] leading-[1.6] font-semibold text-white"
+                className="flex items-center gap-2.5 text-[14px] xl:text-[15px] leading-[1.45] font-semibold text-white"
               >
-                <span className="w-7 h-7 rounded-full bg-white/20 inline-flex items-center justify-center shrink-0">
-                  <Icon name="check" size={14} />
+                <span className="w-6 h-6 rounded-full bg-white/20 inline-flex items-center justify-center shrink-0">
+                  <Icon name="check" size={13} />
                 </span>
                 <span>{feat}</span>
               </li>
@@ -373,18 +373,18 @@ export default function LoginPage({ initialMode = 'student' }) {
       </section>
 
       {/* Right Section – Login Form */}
-      <section className="bg-white flex flex-col justify-center items-center px-5 py-10 sm:px-10">
-        <div className="w-full max-w-[511px]">
-          <h2 className="text-[28px] sm:text-[32.5px] leading-[1.35] font-extrabold tracking-[-0.02em] text-[#1B2124]">
+      <section className="bg-white flex flex-col justify-center items-center px-5 py-6 sm:px-8 lg:h-full lg:py-5 lg:overflow-y-auto">
+        <div className="w-full max-w-[490px]">
+          <h2 className="text-[24px] sm:text-[28px] leading-[1.25] font-extrabold tracking-[-0.02em] text-[#1B2124]">
             Welcome back
           </h2>
-          <p className="text-[15px] sm:text-[16.25px] leading-[1.6] text-[#4D595E] mt-1.5">
+          <p className="text-[14px] sm:text-[15px] leading-[1.5] text-[#4D595E] mt-1">
             Sign in to continue to your portal.
           </p>
 
           {/* 3-Tab Horizontal Role Selector */}
           <div
-            className="grid grid-cols-3 gap-1.5 bg-[#EBF2F5] p-[6px] rounded-[14px] mt-6"
+            className="grid grid-cols-3 gap-1.5 bg-[#EBF2F5] p-[5px] rounded-[12px] mt-4"
             role="tablist"
             aria-label="Sign in as"
           >
@@ -396,22 +396,22 @@ export default function LoginPage({ initialMode = 'student' }) {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  className={`border-0 py-3 px-2 rounded-[10.5px] font-bold text-[13px] sm:text-[15px] leading-[1.5] flex flex-col items-center justify-center gap-1 transition-all ${
+                  className={`border-0 py-2 px-2 rounded-[9px] font-bold text-[12.5px] sm:text-[14px] leading-[1.4] flex flex-col items-center justify-center gap-0.5 transition-all ${
                     isActive
                       ? 'bg-white text-[#1A6FE0] shadow-[0_2.3px_9.3px_rgba(0,0,0,0.1)]'
                       : 'bg-transparent text-[#4D595E] hover:text-[#1B2124]'
                   }`}
                   onClick={() => switchRole(tab)}
                 >
-                  <Icon name={tab.icon} size={20} />
+                  <Icon name={tab.icon} size={18} />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center justify-between gap-2 mt-4 mb-4">
-            <p className="text-[13.9px] leading-[1.6] text-[#4D595E]">{activeCfg.subtitle}</p>
+          <div className="flex items-center justify-between gap-2 mt-3 mb-3">
+            <p className="text-[13.5px] leading-[1.5] text-[#4D595E]">{activeCfg.subtitle}</p>
             {mode === 'trainer' && (
               <span className="shrink-0 text-[11.5px] font-bold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-[#E6F0FE] text-[#1A6FE0]">
                 Trainer
@@ -422,7 +422,7 @@ export default function LoginPage({ initialMode = 'student' }) {
           <form id="login-form" noValidate onSubmit={handleSubmit}>
             {error ? (
               <div
-                className="bg-[#fdeaea] text-[#b4232a] rounded-[9.3px] px-3.5 py-2.5 font-semibold text-[13.5px] mb-4 flex gap-2 items-start"
+                className="bg-[#fdeaea] text-[#b4232a] rounded-[9.3px] px-3 py-2 font-semibold text-[13px] mb-3 flex gap-2 items-start"
                 role="alert"
               >
                 <Icon name="alert" size={16} className="mt-0.5" />
@@ -432,7 +432,7 @@ export default function LoginPage({ initialMode = 'student' }) {
 
             {forgotOpen ? (
               <div
-                className="bg-[#E6F0FE] text-[#1259B8] rounded-[9.3px] px-3.5 py-2.5 text-[13px] leading-[1.5] mb-4 flex items-start justify-between gap-3"
+                className="bg-[#E6F0FE] text-[#1259B8] rounded-[9.3px] px-3 py-2 text-[12.5px] leading-[1.45] mb-3 flex items-start justify-between gap-3"
                 role="status"
               >
                 <span>{activeCfg.forgotMessage}</span>
@@ -449,8 +449,8 @@ export default function LoginPage({ initialMode = 'student' }) {
 
             {mode === 'student' ? (
               <>
-                <div className="flex flex-col gap-1.5 mb-4">
-                  <label htmlFor="student-identifier" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1 mb-3">
+                  <label htmlFor="student-identifier" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.inputLabel}
                   </label>
                   <input
@@ -472,8 +472,8 @@ export default function LoginPage({ initialMode = 'student' }) {
                   ) : null}
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="student-password" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="student-password" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.passwordLabel}
                   </label>
                   <div className="relative">
@@ -507,8 +507,8 @@ export default function LoginPage({ initialMode = 'student' }) {
               </>
             ) : mode !== 'admin' ? (
               <>
-                <div className="flex flex-col gap-1.5 mb-4">
-                  <label htmlFor="staff-username" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1 mb-3">
+                  <label htmlFor="staff-username" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.inputLabel}
                   </label>
                   <input
@@ -530,8 +530,8 @@ export default function LoginPage({ initialMode = 'student' }) {
                   ) : null}
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="staff-password" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="staff-password" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.passwordLabel}
                   </label>
                   <div className="relative">
@@ -565,8 +565,8 @@ export default function LoginPage({ initialMode = 'student' }) {
               </>
             ) : (
               <>
-                <div className="flex flex-col gap-1.5 mb-4">
-                  <label htmlFor="admin-email" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1 mb-3">
+                  <label htmlFor="admin-email" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.inputLabel}
                   </label>
                   <input
@@ -588,8 +588,8 @@ export default function LoginPage({ initialMode = 'student' }) {
                   ) : null}
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="admin-password" className="font-bold text-[15px] leading-[1.5] text-[#1B2124]">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="admin-password" className="font-bold text-[13.5px] leading-[1.4] text-[#1B2124]">
                     {activeCfg.passwordLabel}
                   </label>
                   <div className="relative">
@@ -624,22 +624,22 @@ export default function LoginPage({ initialMode = 'student' }) {
             )}
 
             {/* Keep me signed in & Forgot password? */}
-            <div className="flex items-center justify-between gap-3 py-1 my-4">
-              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <div className="flex items-center justify-between gap-3 py-0.5 my-3">
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={keepSignedIn}
                   onChange={(e) => setKeepSignedIn(e.target.checked)}
-                  className="w-[18.5px] h-[18.5px] accent-[#1A6FE0] rounded-[2.3px] cursor-pointer"
+                  className="w-[16px] h-[16px] accent-[#1A6FE0] rounded-[2.3px] cursor-pointer"
                 />
-                <span className="text-[15px] sm:text-[16px] font-medium text-[#1B2124]">
+                <span className="text-[13.5px] sm:text-[14px] font-medium text-[#1B2124]">
                   Keep me signed in
                 </span>
               </label>
 
               <button
                 type="button"
-                className="bg-transparent border-0 p-0 text-[15px] sm:text-[16px] font-normal text-[#1A6FE0] hover:underline"
+                className="bg-transparent border-0 p-0 text-[13.5px] sm:text-[14px] font-normal text-[#1A6FE0] hover:underline"
                 onClick={() => setForgotOpen((open) => !open)}
               >
                 Forgot password?
@@ -650,7 +650,7 @@ export default function LoginPage({ initialMode = 'student' }) {
             <button
               type="submit"
               disabled={busy}
-              className={`w-full min-h-[51px] py-3.5 px-4 rounded-[9.3px] bg-[#1A6FE0] hover:bg-[#1259B8] text-white font-bold text-[15px] leading-[1.4] shadow-[0_4.6px_13.9px_rgba(26,111,224,0.28)] transition-all inline-flex items-center justify-center gap-2 border-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`w-full min-h-[44px] py-2.5 px-4 rounded-[9.3px] bg-[#1A6FE0] hover:bg-[#1259B8] text-white font-bold text-[14.5px] leading-[1.4] shadow-[0_4.6px_13.9px_rgba(26,111,224,0.28)] transition-all inline-flex items-center justify-center gap-2 border-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                 busy ? 'btn-loading' : ''
               }`}
             >
@@ -663,7 +663,7 @@ export default function LoginPage({ initialMode = 'student' }) {
                 type="button"
                 disabled={busy}
                 onClick={handleDirectSandboxOAuth}
-                className="mt-3 w-full min-h-[48px] py-3 px-4 rounded-[9.3px] bg-white hover:bg-[#F4F8FA] text-[#1B2124] border border-[#C3D1D8] font-semibold text-[14.5px] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="mt-2.5 w-full min-h-[42px] py-2 px-4 rounded-[9.3px] bg-white hover:bg-[#F4F8FA] text-[#1B2124] border border-[#C3D1D8] font-semibold text-[13.5px] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name="cloud" size={16} />
                 <span>{activeCfg.oauthButtonLabel}</span>
@@ -673,7 +673,7 @@ export default function LoginPage({ initialMode = 'student' }) {
                 type="button"
                 disabled={busy}
                 onClick={handleDirectStaffOAuth}
-                className="mt-3 w-full min-h-[48px] py-3 px-4 rounded-[9.3px] bg-white hover:bg-[#F4F8FA] text-[#1B2124] border border-[#C3D1D8] font-semibold text-[14.5px] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="mt-2.5 w-full min-h-[42px] py-2 px-4 rounded-[9.3px] bg-white hover:bg-[#F4F8FA] text-[#1B2124] border border-[#C3D1D8] font-semibold text-[13.5px] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name="cloud" size={16} />
                 <span>{activeCfg.oauthButtonLabel}</span>
@@ -681,11 +681,11 @@ export default function LoginPage({ initialMode = 'student' }) {
             ) : null}
           </form>
 
-          <p className="text-[13.9px] leading-[1.6] text-[#4D595E] text-center mt-6">
+          <p className="text-[12.5px] leading-[1.5] text-[#4D595E] text-center mt-4">
             © {new Date().getFullYear()} CloudCentric Infotech Pvt. Ltd. · Salesforce Summit Partner
           </p>
 
-          <p className="text-[12.5px] text-[#7A8B93] text-center mt-2">
+          <p className="text-[12px] text-[#7A8B93] text-center mt-1.5">
             {mode === 'trainer' ? (
               <>
                 College Manager?{' '}

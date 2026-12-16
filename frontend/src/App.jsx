@@ -10,8 +10,11 @@ import { authService } from './services/portal.service.js';
 import LoginPage from './pages/auth/LoginPage.jsx';
 import Home from './pages/Home.jsx';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
+import AdminLeaderboardPage from './pages/admin/AdminLeaderboardPage.jsx';
+import AdminTrailheadPage from './pages/admin/AdminTrailheadPage.jsx';
 import CollegesPage from './pages/admin/CollegesPage.jsx';
 import CollegeDetailPage from './pages/admin/CollegeDetailPage.jsx';
+import { adminStudentDetailsService } from './services/adminStudentsService.js';
 import StudentsPage from './pages/admin/StudentsPage.jsx';
 import StudentDetailPage from './pages/admin/StudentDetailPage.jsx';
 import TrainersPage from './pages/admin/TrainersPage.jsx';
@@ -180,7 +183,26 @@ export default function App() {
               path="/admin/students/:id"
               element={
                 <ProtectedRoute allowedRoles={STAFF_ROLES} title="Student Detail">
-                  <StudentDetailPage />
+                  <CoordinatorStudentDetailsPage
+                    detailsService={adminStudentDetailsService}
+                    defaultBackTo="/admin/students"
+                  />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/leaderboard"
+              element={
+                <ProtectedRoute allowedRoles={ADMIN_ROLES} title="Leaderboard">
+                  <AdminLeaderboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/trailhead"
+              element={
+                <ProtectedRoute allowedRoles={ADMIN_ROLES} title="Trailhead Tracking">
+                  <AdminTrailheadPage />
                 </ProtectedRoute>
               }
             />

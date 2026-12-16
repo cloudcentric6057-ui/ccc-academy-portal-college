@@ -2,12 +2,16 @@ import React from 'react';
 
 export default function SalesforceMetadataTable({
   salesforceMetadata,
+  verified = true,
   onSelectCategory,
 }) {
-  const categories = salesforceMetadata?.categories || [];
-  const subtitle = salesforceMetadata?.lastSyncedRelative
-    ? `Counts from the student's practice org · synced ${salesforceMetadata.lastSyncedRelative}`
-    : "Counts from the student's practice org";
+  const isVerified = verified && salesforceMetadata?.verified !== false;
+  const categories = isVerified ? salesforceMetadata?.categories || [] : [];
+  const subtitle = !isVerified
+    ? 'Sandbox verification required'
+    : salesforceMetadata?.lastSyncedRelative
+      ? `Counts from the student's practice org · synced ${salesforceMetadata.lastSyncedRelative}`
+      : "Counts from the student's practice org";
 
   return (
     <section className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden flex flex-col min-w-0 h-full">
@@ -34,7 +38,13 @@ export default function SalesforceMetadataTable({
             </tr>
           </thead>
           <tbody>
-            {categories.length === 0 ? (
+            {!isVerified ? (
+              <tr>
+                <td colSpan={3} className="py-12 px-5 text-center text-[13px] text-[#6B7A86]">
+                  Salesforce metadata is hidden until the student verifies their Salesforce Sandbox account.
+                </td>
+              </tr>
+            ) : categories.length === 0 ? (
               <tr>
                 <td colSpan={3} className="py-12 px-5 text-center text-[13px] text-[#6B7A86]">
                   No Salesforce metadata synced for this student&apos;s practice org yet.

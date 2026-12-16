@@ -4,10 +4,17 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  SF_STATUS_LABELS,
+} from '../salesforce-api/salesforce-verification.service';
 import { fetchPublicTrailheadProfile } from './trailhead-public.client';
 import { persistTrailheadSyncPayload } from './trailhead-persistence.helper';
 
@@ -68,6 +75,7 @@ export class CoordinatorTrailheadService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   private assertCoordinatorCollege(user: AuthenticatedContextUser): string {
@@ -104,6 +112,17 @@ export class CoordinatorTrailheadService {
         include: {
           user: { select: { id: true, trailblazerUsername: true } },
           batch: { select: { id: true, code: true, name: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: {
             include: {
               badges: {
@@ -146,15 +165,27 @@ export class CoordinatorTrailheadService {
       });
     }
 
+    const verificationMap =
+      this.sfVerification && students.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(students)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
     let totalPoints = 0;
     let totalBadges = 0;
     let totalTrailsCompleted = 0;
     let totalSuperbadges = 0;
     let linkedProfilesCount = 0;
+    let verifiedStudentsCount = 0;
     let latestSyncedMs: number | null = null;
     const rankCounts = new Map<string, number>();
 
     const rows = students.map((st: any) => {
+      const ev = verificationMap.get(st.id);
+      const sfVerified = ev ? ev.verified : st.verificationStatus === VerificationStatus.VERIFIED;
+      const sfStatus = ev?.status || (sfVerified ? 'VERIFIED' : 'PENDING_VERIFICATION');
+      const sfLabel = ev?.statusLabel || SF_STATUS_LABELS[sfStatus] || 'Pending Verification';
+
+      if (sfVerified) verifiedStudentsCount += 1;
       const th = st.trailheadProfile;
       const username = (
         th?.trailblazerUsername ||
@@ -234,6 +265,9 @@ export class CoordinatorTrailheadService {
         email: st.email,
         batchId: st.batchId,
         batchCode: st.batch?.code || 'N/A',
+        salesforceVerified: sfVerified,
+        salesforceVerificationStatus: sfStatus,
+        salesforceVerificationLabel: sfLabel,
         trailblazerUsername: username || null,
         profileUrl: username ? `https://www.salesforce.com/trailblazer/${username}` : null,
         linked,
@@ -426,6 +460,17 @@ export class CoordinatorTrailheadService {
         },
         include: {
           user: { select: { id: true, trailblazerUsername: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: {
             include: {
               badges: { select: { badgeName: true } },
@@ -436,6 +481,11 @@ export class CoordinatorTrailheadService {
         orderBy: { fullName: 'asc' },
       });
 
+      const refreshVerMap =
+        this.sfVerification && students.length > 0
+          ? await this.sfVerification.batchEvaluateStudents(students)
+          : new Map<string, SalesforceConnectionStatusDto>();
+
       let syncedCount = 0;
       let skippedCount = 0;
       let failedCount = 0;
@@ -444,7 +494,7 @@ export class CoordinatorTrailheadService {
       for (let i = 0; i < students.length; i += CHUNK_SIZE) {
         const chunk = students.slice(i, i + CHUNK_SIZE);
         await Promise.all(
-          chunk.map(async (st) => {
+          chunk.map(async (st: any) => {
             const slug =
               st.trailheadProfile?.trailblazerUsername || st.user?.trailblazerUsername || '';
             if (!slug) {

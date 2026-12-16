@@ -134,10 +134,10 @@ export default function AdminSandboxMonitoringPage() {
       />
 
       <div className={GRID_4}>
-        <KpiCard icon="users" tone="blue" label="Monitored Students" value={summary.totalStudents ?? 0} sub="Matching active filters" />
-        <KpiCard icon="check" tone="green" label="Connected Sandboxes" value={summary.connectedCount ?? 0} sub="Verified & reachable" />
-        <KpiCard icon="clock" tone="orange" label="Needs Auth / Sync" value={summary.needsAuthCount ?? 0} sub="Pending verification" />
-        <KpiCard icon="alert" tone="red" label="Failed / Unassigned" value={(summary.failedCount ?? 0) + (summary.unassignedCount ?? 0)} sub={`${summary.failedCount ?? 0} failed · ${summary.unassignedCount ?? 0} unassigned`} />
+        <KpiCard icon="users" tone="blue" label="Monitored Students" value={summary.totalStudents ?? 0} sub={`${summary.connectedCount ?? 0} sandbox connected`} />
+        <KpiCard icon="check" tone="green" label="Verified SF Accounts" value={summary.verifiedCount ?? 0} sub={`${summary.unverifiedCount ?? 0} unverified`} />
+        <KpiCard icon="clock" tone="orange" label="Pending / Expired" value={(summary.pendingVerificationCount ?? 0) + (summary.expiredCount ?? 0)} sub={`${summary.pendingVerificationCount ?? 0} pending · ${summary.expiredCount ?? 0} expired`} />
+        <KpiCard icon="alert" tone="red" label="Revoked / Failed / Error" value={(summary.revokedCount ?? 0) + (summary.failedOrErrorCount ?? 0)} sub={`${summary.revokedCount ?? 0} revoked · ${summary.failedOrErrorCount ?? 0} failed/error`} />
       </div>
 
       <Card
@@ -316,7 +316,7 @@ export default function AdminSandboxMonitoringPage() {
                     <th className={TH_CLS}>Salesforce Identity</th>
                     <th className={TH_CLS}>Assigned Sandbox & Org ID</th>
                     <th className={TH_CLS}>Connection</th>
-                    <th className={TH_CLS}>Login Status / Last Login</th>
+                    <th className={TH_CLS}>Verification &amp; OAuth</th>
                     <th className={TH_CLS}>Last Metadata Sync</th>
                     <th className={TH_CLS}>Account</th>
                     <th className={TH_CLS}>Actions</th>
@@ -353,13 +353,32 @@ export default function AdminSandboxMonitoringPage() {
                           <Badge tone={connTone}>{connLabel}</Badge>
                         </td>
                         <td className={TD_CLS}>
-                          <VerificationBadge status={row.studentLoginStatus} />
+                          <VerificationBadge
+                            status={row.salesforceVerificationStatus || row.studentLoginStatus}
+                            label={row.salesforceVerificationLabel}
+                          />
                           <div className="text-[11px] text-[#4d595e] mt-1">
-                            {row.lastLoginDate ? new Date(row.lastLoginDate).toLocaleString() : 'Never'}
+                            {row.lastVerifiedAt
+                              ? `Verified ${new Date(row.lastVerifiedAt).toLocaleString()}`
+                              : row.lastLoginDate
+                                ? `Login ${new Date(row.lastLoginDate).toLocaleString()}`
+                                : 'Not verified yet'}
                           </div>
+                          {row.tokenExpiresAt ? (
+                            <div className="text-[10.5px] text-[#5c6b73]">
+                              Expires {new Date(row.tokenExpiresAt).toLocaleDateString()}
+                            </div>
+                          ) : null}
+                          {row.verificationError ? (
+                            <div className="text-[11px] text-[#b4232a] mt-0.5 max-w-[220px] truncate" title={row.verificationError}>
+                              {row.verificationError}
+                            </div>
+                          ) : null}
                         </td>
                         <td className={TD_CLS}>
-                          {row.lastSyncedAt ? (
+                          {!row.salesforceVerified ? (
+                            <span className="text-[12px] text-[#8c9ba5]">Not Available (Unverified)</span>
+                          ) : row.lastSyncedAt ? (
                             <>
                               <div className="text-[11.5px]">{new Date(row.lastSyncedAt).toLocaleString()}</div>
                               <Badge tone={row.lastSyncStatus === 'SUCCESS' ? 'green' : row.lastSyncStatus === 'FAILED' ? 'red' : 'orange'}>

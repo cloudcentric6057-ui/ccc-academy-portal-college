@@ -235,25 +235,29 @@ export default function AdminStudentSandboxPage() {
   }
 
   const student = overviewData?.student;
+  const sfConn = overviewData?.salesforceConnection || overviewData?.salesforceSummary?.salesforceConnection || {};
   const sf = overviewData?.salesforceSummary || {};
-  const counts = sf.counts || {};
+  const sfVerified = sfConn.verified ?? sf.verified ?? sf.connected ?? false;
+  const counts = sfVerified && sf.counts ? sf.counts : {};
   const sandbox = student?.assignedSandbox;
 
+  const displayCount = (v) => (sfVerified ? v ?? 0 : '--');
+
   const kpiCards = [
-    { label: 'Total Objects', val: counts.totalObjects ?? 0, toTab: 'objects' },
-    { label: 'Standard Objects', val: counts.standardObjects ?? 0, toTab: 'objects' },
-    { label: 'Custom Objects', val: counts.customObjects ?? 0, toTab: 'objects' },
-    { label: counts.sampleObjectName ? `${counts.sampleObjectName} Fields` : 'Total Fields', val: counts.totalFields ?? counts.sampleObjectFields ?? 0, toTab: 'objects' },
-    { label: 'Apex Classes', val: counts.apexClasses ?? 0, toTab: 'apex-classes' },
-    { label: 'Apex Triggers', val: counts.apexTriggers ?? 0, toTab: 'apex-triggers' },
-    { label: 'Flows', val: counts.flows ?? 0, toTab: 'flows' },
-    { label: 'Validation Rules', val: counts.validationRules ?? 0, toTab: 'validation-rules' },
-    { label: 'Record Types', val: counts.recordTypes ?? 0, toTab: 'record-types' },
-    { label: 'Profiles', val: counts.profiles ?? 0, toTab: 'profiles' },
-    { label: 'Permission Sets', val: counts.permissionSets ?? 0, toTab: 'permission-sets' },
-    { label: 'Custom Tabs', val: counts.customTabs ?? 0, toTab: 'custom-tabs' },
-    { label: 'Aura Components', val: counts.auraComponents ?? 0, toTab: 'aura' },
-    { label: 'LWC Components', val: counts.lwcComponents ?? 0, toTab: 'lwc' },
+    { label: 'Total Objects', val: displayCount(counts.totalObjects), toTab: 'objects' },
+    { label: 'Standard Objects', val: displayCount(counts.standardObjects), toTab: 'objects' },
+    { label: 'Custom Objects', val: displayCount(counts.customObjects), toTab: 'objects' },
+    { label: counts.sampleObjectName ? `${counts.sampleObjectName} Fields` : 'Total Fields', val: displayCount(counts.totalFields ?? counts.sampleObjectFields), toTab: 'objects' },
+    { label: 'Apex Classes', val: displayCount(counts.apexClasses), toTab: 'apex-classes' },
+    { label: 'Apex Triggers', val: displayCount(counts.apexTriggers), toTab: 'apex-triggers' },
+    { label: 'Flows', val: displayCount(counts.flows), toTab: 'flows' },
+    { label: 'Validation Rules', val: displayCount(counts.validationRules), toTab: 'validation-rules' },
+    { label: 'Record Types', val: displayCount(counts.recordTypes), toTab: 'record-types' },
+    { label: 'Profiles', val: displayCount(counts.profiles), toTab: 'profiles' },
+    { label: 'Permission Sets', val: displayCount(counts.permissionSets), toTab: 'permission-sets' },
+    { label: 'Custom Tabs', val: displayCount(counts.customTabs), toTab: 'custom-tabs' },
+    { label: 'Aura Components', val: displayCount(counts.auraComponents), toTab: 'aura' },
+    { label: 'LWC Components', val: displayCount(counts.lwcComponents), toTab: 'lwc' },
   ];
 
   // Pagination & filtering helpers for Objects, Fields, and Metadata
@@ -353,8 +357,19 @@ export default function AdminStudentSandboxPage() {
 
           <Card
             title="Salesforce Sandbox Metadata Summary"
-            sub={sf.syncedAt ? `Source: ${sf.source || 'CACHE'} · Last Synced ${new Date(sf.syncedAt).toLocaleString()}` : 'Click Sync Student Sandbox to fetch live counts'}
-            actions={<Badge tone={sf.connected ? 'green' : 'orange'}>{sf.syncStatus || (sf.connected ? 'CONNECTED' : 'PENDING')}</Badge>}
+            sub={
+              sfVerified
+                ? sf.syncedAt
+                  ? `Source: ${sf.source || 'CACHE'} · Last Synced ${new Date(sf.syncedAt).toLocaleString()}`
+                  : 'Click Sync Student Sandbox to fetch live counts'
+                : 'Metadata withheld until the student connects and verifies their Salesforce Sandbox'
+            }
+            actions={
+              <VerificationBadge
+                status={sfConn.status || (sfVerified ? 'VERIFIED' : 'PENDING_VERIFICATION')}
+                label={sfConn.statusLabel}
+              />
+            }
           >
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
               {kpiCards.map((c) => (

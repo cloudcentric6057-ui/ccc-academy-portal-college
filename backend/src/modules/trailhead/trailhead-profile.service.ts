@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import { SalesforceVerificationService } from '../salesforce-api/salesforce-verification.service';
 import { computeRankProgress, parseTrailblazerInput } from './trailhead-rank.util';
 import { fetchPublicTrailheadProfile } from './trailhead-public.client';
 import { persistTrailheadSyncPayload } from './trailhead-persistence.helper';
@@ -19,6 +21,7 @@ export class TrailheadProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   private async ensureUniqueTrailblazerUsername(
@@ -325,6 +328,8 @@ export class TrailheadProfileService {
         id: true,
         studentId: true,
         fullName: true,
+        verificationStatus: true,
+        assignedSandboxId: true,
         batch: { select: { code: true, name: true } },
         college: { select: { name: true, code: true } },
         user: { select: { trailblazerUsername: true } },

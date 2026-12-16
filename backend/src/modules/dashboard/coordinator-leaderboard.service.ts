@@ -1,7 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { LoginStatus, RecordStatus } from '@prisma/client';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { LoginStatus, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+} from '../salesforce-api/salesforce-verification.service';
 import {
   LeaderboardCategory,
   sortAndRankEntries,
@@ -55,7 +59,10 @@ function formatScoreForCategory(row: any, category: LeaderboardCategory): string
 
 @Injectable()
 export class CoordinatorLeaderboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
+  ) {}
 
   private assertCoordinatorCollege(user: AuthenticatedContextUser): string {
     if (!user?.collegeId) {
@@ -93,6 +100,17 @@ export class CoordinatorLeaderboardService {
         },
         include: {
           batch: { select: { id: true, code: true, name: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: {
             select: {
               trailblazerUsername: true,
@@ -168,12 +186,20 @@ export class CoordinatorLeaderboardService {
       batchCompletedCountMap.set(bId, completed);
     }
 
+    const verificationMap =
+      this.sfVerification && students.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(students)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
     const emailById = new Map<string, string>();
     const regNoById = new Map<string, string>();
 
     const rawEntries = students.map((st: any) => {
       emailById.set(st.id, st.email);
       regNoById.set(st.id, st.studentId);
+
+      const ev = verificationMap.get(st.id);
+      const sfVerified = ev ? ev.verified : st.verificationStatus === VerificationStatus.VERIFIED;
 
       const completed = batchCompletedCountMap.get(st.batchId) ?? DEFAULT_COMPLETED_SESSIONS;
       const rawAtt = settingsMap.get(`student_attendance:${st.id}`);
@@ -200,9 +226,9 @@ export class CoordinatorLeaderboardService {
       const marked = attended + absent;
       const attendancePct = marked > 0 ? Math.round((attended / marked) * 100) : 0;
 
-      const logins30d = logins30dMap.get(st.id) || 0;
-      const totalLogins = loginsTotalMap.get(st.id) || 0;
-      const lastLogin = lastLoginMap.get(st.id) || st.lastSuccessfulLoginAt || null;
+      const logins30d = sfVerified ? logins30dMap.get(st.id) || 0 : null;
+      const totalLogins = sfVerified ? loginsTotalMap.get(st.id) || 0 : null;
+      const lastLogin = sfVerified ? lastLoginMap.get(st.id) || st.lastSuccessfulLoginAt || null : null;
 
       return {
         studentId: st.id,
@@ -212,6 +238,8 @@ export class CoordinatorLeaderboardService {
         collegeName: college.name,
         batchCode: st.batch?.code || 'N/A',
         isCurrentUser: false,
+        salesforceVerified: sfVerified,
+        salesforceVerificationStatus: ev?.status || (sfVerified ? 'VERIFIED' : 'PENDING_VERIFICATION'),
         attendancePct,
         totalSessions: marked,
         sessionsAttended: attended,
@@ -227,7 +255,12 @@ export class CoordinatorLeaderboardService {
       };
     });
 
-    const ranked = sortAndRankEntries(rawEntries, category).map((entry) => ({
+    const eligiblePool =
+      category === 'logins'
+        ? rawEntries.filter((entry) => entry.salesforceVerified)
+        : rawEntries;
+
+    const ranked = sortAndRankEntries(eligiblePool, category).map((entry) => ({
       ...entry,
       email: emailById.get(entry.studentId) || '',
       regNo: regNoById.get(entry.studentId) || entry.studentCode,

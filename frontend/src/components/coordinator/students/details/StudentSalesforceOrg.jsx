@@ -1,5 +1,6 @@
 import React from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, ShieldAlert } from 'lucide-react';
+import { VerificationBadge } from '../../../common/Badge.jsx';
 
 function formatRelativeSync(iso) {
   if (!iso) return 'Not synced yet';
@@ -15,14 +16,18 @@ function formatRelativeSync(iso) {
 
 export default function StudentSalesforceOrg({
   salesforceRecords,
+  verified = true,
   onOpenData,
 }) {
-  const items = salesforceRecords?.items || [];
+  const isVerified = verified && salesforceRecords?.verified !== false;
+  const items = isVerified ? salesforceRecords?.items || [] : [];
   const org = salesforceRecords?.practiceOrg || {};
   const maxCount = Math.max(40, ...items.map((r) => Number(r.count) || 0));
-  const lastSyncedLabel = salesforceRecords?.lastSyncedAt
+  const lastSyncedLabel = isVerified && salesforceRecords?.lastSyncedAt
     ? `Last synced ${formatRelativeSync(salesforceRecords.lastSyncedAt)}`
-    : 'Not synced yet';
+    : isVerified
+      ? 'Not synced yet'
+      : 'Verification pending';
 
   return (
     <section className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] p-5 sm:p-6 flex flex-col min-w-0 h-full">
@@ -34,7 +39,7 @@ export default function StudentSalesforceOrg({
           <p className="text-[12px] text-[#6B7A86] mt-0.5">{lastSyncedLabel}</p>
         </div>
 
-        {org.instanceUrl ? (
+        {isVerified && org.instanceUrl ? (
           <a
             href={org.instanceUrl}
             target="_blank"
@@ -44,7 +49,7 @@ export default function StudentSalesforceOrg({
             <span>Open data</span>
             <ExternalLink size={12} />
           </a>
-        ) : (
+        ) : isVerified ? (
           <button
             type="button"
             onClick={onOpenData}
@@ -52,7 +57,7 @@ export default function StudentSalesforceOrg({
           >
             Open data
           </button>
-        )}
+        ) : null}
       </div>
 
       {/* Practice Org Summary Bar */}
@@ -76,21 +81,32 @@ export default function StudentSalesforceOrg({
               {org.salesforceUserId || '—'}
             </span>
           </span>
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold shrink-0 ${
-              salesforceRecords?.connected
-                ? 'bg-[#E7F8F0] text-[#059669]'
-                : 'bg-[#EEF2F5] text-[#5C6B73]'
-            }`}
-          >
-            {salesforceRecords?.connected ? 'Connected' : 'Pending'}
-          </span>
+          <VerificationBadge
+            status={
+              salesforceRecords?.verificationStatus ||
+              org.status ||
+              (isVerified && salesforceRecords?.connected ? 'VERIFIED' : 'PENDING_VERIFICATION')
+            }
+            label={salesforceRecords?.verificationLabel}
+          />
         </div>
       </div>
 
       {/* Object Progress Bars */}
-      <div className="space-y-3.5">
-        {items.map((item) => {
+      {!isVerified ? (
+        <div className="flex-1 min-h-[160px] flex flex-col items-center justify-center text-center bg-[#F8FAFC] rounded-[12px] border border-dashed border-[#DCE5EB] p-5">
+          <ShieldAlert size={20} className="text-[#64748B] mb-2" />
+          <div className="text-[13px] font-bold text-[#1B2124]">
+            Practice org records locked
+          </div>
+          <p className="text-[12px] text-[#6B7A86] mt-1 max-w-[320px]">
+            {salesforceRecords?.verificationMessage ||
+              'Student has not verified their Salesforce Sandbox account yet.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {items.map((item) => {
           const count = Number(item.count || 0);
           const widthPct =
             count === 0 ? 0 : Math.max(4, Math.min(100, Math.round((count / maxCount) * 100)));
@@ -115,7 +131,8 @@ export default function StudentSalesforceOrg({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

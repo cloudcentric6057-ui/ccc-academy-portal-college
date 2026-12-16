@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { LoginStatus, RecordStatus } from '@prisma/client';
+import { LoginStatus, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import { SalesforceVerificationService } from '../salesforce-api/salesforce-verification.service';
 import { TrailheadService } from './trailhead.service';
 
 export type LeaderboardScope = 'batch' | 'college';
@@ -16,13 +17,15 @@ export interface LeaderboardEntry {
   collegeName: string;
   batchCode: string;
   isCurrentUser: boolean;
+  salesforceVerified?: boolean;
+  salesforceVerificationStatus?: string;
   attendancePct: number | null;
   totalSessions: number | null;
   sessionsAttended: number | null;
   missedSessions: number | null;
   lateSessions: number | null;
-  sandboxLogins30d: number;
-  totalSandboxLogins: number;
+  sandboxLogins30d: number | null;
+  totalSandboxLogins: number | null;
   lastSandboxLoginAt: string | null;
   trailheadPoints: number | null;
   trailheadRank: string | null;
@@ -107,6 +110,7 @@ export class StudentLeaderboardService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly trailhead?: TrailheadService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   async getStudentLeaderboard(
@@ -143,10 +147,30 @@ export class StudentLeaderboardService {
       },
       select: {
         id: true,
+        userId: true,
         studentId: true,
         fullName: true,
         batchId: true,
         collegeId: true,
+        verificationStatus: true,
+        assignedSandboxId: true,
+        salesforceUsername: true,
+        salesforceEmail: true,
+        salesforceUserId: true,
+        salesforceOrganizationId: true,
+        salesforceSandboxName: true,
+        lastLoginAttemptAt: true,
+        assignedSandbox: {
+          select: {
+            id: true,
+            name: true,
+            orgId: true,
+            instanceUrl: true,
+            orgKind: true,
+            sandboxType: true,
+            status: true,
+          },
+        },
         batch: { select: { id: true, code: true, name: true } },
         college: { select: { id: true, name: true, code: true } },
         user: { select: { id: true, trailblazerUsername: true, isActive: true } },
@@ -229,7 +253,17 @@ export class StudentLeaderboardService {
       }
     }
 
-    // Fetch public Trailhead stats cleanly for peers with configured usernames
+    const verificationMap =
+      this.sfVerification && activePeers.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(activePeers)
+        : new Map();
+    const isPeerVerified = (p: any) => {
+      const ev = verificationMap.get(p.id);
+      if (ev) return ev.verified;
+      return p.verificationStatus === VerificationStatus.VERIFIED && Boolean(p.assignedSandboxId);
+    };
+
+    // Fetch public Trailhead stats independently for ALL active peers with a Trailblazer username
     const trailheadMap = new Map<
       string,
       { points: number | null; badgesCount: number | null; superbadgesCount: number | null; rankTitle: string | null }
@@ -254,6 +288,8 @@ export class StudentLeaderboardService {
     }
 
     const rawEntries: Array<Omit<LeaderboardEntry, 'rank'>> = activePeers.map((p) => {
+      const sfVerified = isPeerVerified(p);
+      const sfStatus = verificationMap.get(p.id)?.status || (sfVerified ? 'VERIFIED' : 'PENDING_VERIFICATION');
       const batchSess = batchSessionsMap.get(p.batchId);
       const attOverrides = studentAttendanceMap.get(p.id);
 
@@ -308,14 +344,16 @@ export class StudentLeaderboardService {
         collegeName: p.college?.name || 'Campus',
         batchCode: p.batch?.code || 'N/A',
         isCurrentUser: p.id === me.id,
+        salesforceVerified: sfVerified,
+        salesforceVerificationStatus: sfStatus,
         attendancePct,
         totalSessions,
         sessionsAttended,
         missedSessions,
         lateSessions,
-        sandboxLogins30d: logins30dMap.get(p.id) ?? 0,
-        totalSandboxLogins: totalLoginsMap.get(p.id) ?? 0,
-        lastSandboxLoginAt: lastLoginMap.get(p.id) || null,
+        sandboxLogins30d: sfVerified ? logins30dMap.get(p.id) ?? 0 : null,
+        totalSandboxLogins: sfVerified ? totalLoginsMap.get(p.id) ?? 0 : null,
+        lastSandboxLoginAt: sfVerified ? lastLoginMap.get(p.id) || null : null,
         trailheadPoints: tb?.points ?? null,
         trailheadRank: tb?.rankTitle ?? null,
         badgesCount: tb?.badgesCount ?? null,
@@ -323,14 +361,23 @@ export class StudentLeaderboardService {
       };
     });
 
-    const ranked = sortAndRankEntries(rawEntries, category);
+    const eligiblePool =
+      category === 'logins'
+        ? rawEntries.filter((entry) => entry.salesforceVerified)
+        : rawEntries;
+
+    const ranked = sortAndRankEntries(eligiblePool, category);
     const currentEntry = ranked.find((r) => r.isCurrentUser) || null;
+    const currentStudentVerified = isPeerVerified(
+      activePeers.find((p) => p.id === me.id) || { id: me.id },
+    );
 
     return {
       scope,
       category,
       batchCode: me.batch?.code || null,
       collegeName: me.college?.name || null,
+      currentStudentVerified,
       totalRanked: ranked.length,
       currentStudent: currentEntry,
       topThree: ranked.slice(0, 3),

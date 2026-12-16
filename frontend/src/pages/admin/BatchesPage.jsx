@@ -1,462 +1,774 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import PageHeader from '../../components/common/PageHeader.jsx';
-import Card from '../../components/common/Card.jsx';
-import Icon from '../../components/common/Icon.jsx';
-import PaginationBar from '../../components/common/PaginationBar.jsx';
-import FormModal from '../../components/common/FormModal.jsx';
-import Modal from '../../components/common/Modal.jsx';
-import EmptyState from '../../components/common/EmptyState.jsx';
-import SearchableSelect from '../../components/common/SearchableSelect.jsx';
-import { StatusBadge, VerificationBadge } from '../../components/common/Badge.jsx';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  batchesService,
-  collegesService,
-  coursesService,
-  trainersService,
-  sandboxesService,
-  studentsService,
-} from '../../services/portal.service.js';
-import { useAuth } from '../../contexts/AuthContext.jsx';
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  BookOpen,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SquarePen,
+  X,
+} from 'lucide-react';
+import { adminSessionsService } from '../../services/adminSessionsService.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
-import { validators } from '../../utils/formValidators.js';
-import { btnClass, INPUT_CLS, KV_CLS, SELECT_CLS, TABLE_CLS, TH_CLS, TD_CLS, TBODY_TR_CLS } from '../../utils/uiClasses.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import SearchableSelect from '../../components/common/SearchableSelect.jsx';
+import BatchSessionSummaryCards from '../../components/admin/batches/BatchSessionSummaryCards.jsx';
+import ScheduleSessionModal from '../../components/admin/batches/ScheduleSessionModal.jsx';
+import {
+  AdminSessionDetailModal,
+  SessionMaterialsModal,
+} from '../../components/admin/batches/MaterialsAndDetailModals.jsx';
+
+function BatchesSkeleton() {
+  return (
+    <div className="w-full space-y-5 animate-pulse" aria-label="Loading Batches">
+      <div className="h-[52px] rounded-[12px] bg-white border border-[#E7EEF2]" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="h-[96px] rounded-[16px] bg-white border border-[#E7EEF2]" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="h-[42px] rounded-[10px] bg-white border border-[#E7EEF2]" />
+        <div className="h-[42px] rounded-[10px] bg-white border border-[#E7EEF2]" />
+      </div>
+      <div className="h-[480px] rounded-[16px] bg-white border border-[#E7EEF2]" />
+    </div>
+  );
+}
+
+function SessionStatusBadge({ status }) {
+  if (status === 'COMPLETED') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[#E7F8F0] text-[#059669]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
+        Completed
+      </span>
+    );
+  }
+  if (status === 'LIVE') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[#D1FAE5] text-[#047857]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" aria-hidden="true" />
+        Live now
+      </span>
+    );
+  }
+  if (status === 'CANCELLED') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" aria-hidden="true" />
+        Cancelled
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[#EBF4FF] text-[#1E88E5]">
+      <span className="w-1.5 h-1.5 rounded-full bg-[#1E88E5]" aria-hidden="true" />
+      Upcoming
+    </span>
+  );
+}
+
+function SortIcon({ active, order }) {
+  if (!active) {
+    return (
+      <ArrowUpDown
+        size={12}
+        className="text-[#94A3B8] opacity-0 group-hover:opacity-100 transition-opacity"
+      />
+    );
+  }
+  return order === 'desc' ? (
+    <ArrowDown size={12} className="text-[#1E88E5]" />
+  ) : (
+    <ArrowUp size={12} className="text-[#1E88E5]" />
+  );
+}
+
+function getPageNumbers(current, totalPages) {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const half = 2;
+  let start = Math.max(1, current - half);
+  let end = Math.min(totalPages, start + 4);
+  if (end - start < 4) start = Math.max(1, end - 4);
+  const nums = [];
+  for (let i = start; i <= end; i += 1) nums.push(i);
+  return nums;
+}
+
+const SORTABLE_COLUMNS = [
+  { key: 'scheduledDate', label: 'Date & time', align: 'left' },
+  { key: 'batch', label: 'Batch', align: 'left' },
+  { key: 'session', label: 'Session', align: 'left' },
+  { key: 'trainer', label: 'Trainer', align: 'left' },
+  { key: 'status', label: 'Status', align: 'left' },
+  { key: 'attendance', label: 'Attendance', align: 'right' },
+];
 
 export default function BatchesPage() {
-  const { roleCode } = useAuth();
   const showToast = useToast();
-  const guardedDelete = useGuardedDelete();
+  const { roleCode } = useAuth();
+  const canManageSessions = [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'COLLEGE_COORDINATOR',
+    'TRAINER',
+  ].includes(roleCode);
 
-  const canWrite = ['SUPER_ADMIN', 'ADMIN', 'COLLEGE_COORDINATOR'].includes(roleCode);
-  const canDelete = ['SUPER_ADMIN', 'ADMIN'].includes(roleCode);
-
-  const [data, setData] = useState({ items: [], total: 0, page: 1, pages: 1, limit: 12 });
-  const [colleges, setColleges] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [trainers, setTrainers] = useState([]);
-  const [sandboxes, setSandboxes] = useState([]);
+  const [collegeId, setCollegeId] = useState('all');
+  const [batchId, setBatchId] = useState('all');
   const [search, setSearch] = useState('');
-  const [collegeId, setCollegeId] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [status, setStatus] = useState('UPCOMING');
+  const [moduleCode, setModuleCode] = useState('all');
+  const [sortBy, setSortBy] = useState('scheduledDate');
+  const [sortOrder, setSortOrder] = useState('asc');
   const [page, setPage] = useState(1);
+
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [modalBatch, setModalBatch] = useState(undefined);
-  const [detailBatch, setDetailBatch] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState(null);
+  const [materialsSession, setMaterialsSession] = useState(null);
+  const [viewingSession, setViewingSession] = useState(null);
+
+  const hasLoadedRef = useRef(false);
+  const seqRef = useRef(0);
 
   useEffect(() => {
-    collegesService.list({ limit: 100 }).then((r) => setColleges(r.items || [])).catch(() => {});
-    coursesService.list().then((r) => setCourses(Array.isArray(r) ? r : r.items || [])).catch(() => {});
-    trainersService.list({ limit: 100 }).then((r) => setTrainers(r.items || [])).catch(() => {});
-    sandboxesService.list({ orgKind: 'SANDBOX', limit: 100 }).then((r) => setSandboxes(r.items || [])).catch(() => {});
-  }, []);
+    const timer = setTimeout(() => setDebouncedSearch(search), 220);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setData(
-        await batchesService.list({
-          search: search || undefined,
-          collegeId: collegeId || undefined,
+  const load = useCallback(
+    async (forceInitial = false) => {
+      const seq = ++seqRef.current;
+      if (hasLoadedRef.current && !forceInitial) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError('');
+
+      try {
+        const res = await adminSessionsService.list({
+          collegeId,
+          batchId,
+          status,
+          moduleCode,
+          search: debouncedSearch,
+          sortBy,
+          sortOrder,
           page,
           limit: 12,
-        }),
-      );
-    } catch (e) {
-      showToast(e.message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [search, collegeId, page, showToast]);
+        });
+        if (seq !== seqRef.current) return;
+        hasLoadedRef.current = true;
+        setData(res);
+      } catch (err) {
+        if (seq !== seqRef.current) return;
+        setError(
+          err?.response?.data?.message || err?.message || 'Unable to load batch sessions.',
+        );
+      } finally {
+        if (seq === seqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [collegeId, batchId, status, moduleCode, debouncedSearch, sortBy, sortOrder, page],
+  );
 
   useEffect(() => {
-    load();
+    load(false);
   }, [load]);
 
-  const handleDelete = (b) =>
-    guardedDelete({
-      title: 'Delete batch?',
-      message: `Are you sure you want to delete batch "${b.name}" (${b.code})?`,
-      confirmLabel: 'Delete Batch',
-      successMessage: 'Batch deleted.',
-      onConfirmDelete: () => batchesService.remove(b.id),
-      onSuccess: load,
-    });
+  const colleges = data?.filters?.colleges || [];
+  const batches = data?.filters?.batches || [];
+  const allBatches = data?.filters?.allBatches || batches;
+  const trainers = data?.filters?.trainers || [];
+  const modules = data?.filters?.modules || [];
 
-  const openBatchDetails = async (b) => {
+  const collegeOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All colleges' },
+      ...colleges.map((c) => ({ value: c.id, label: c.name || c.code })),
+    ],
+    [colleges],
+  );
+
+  const batchOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All batches' },
+      ...batches.map((b) => ({
+        value: b.id,
+        label: b.code ? `${b.code} · ${b.name}` : b.name,
+      })),
+    ],
+    [batches],
+  );
+
+  const statusOptions = [
+    { value: 'UPCOMING', label: 'Upcoming' },
+    { value: 'all', label: 'All statuses' },
+    { value: 'COMPLETED', label: 'Completed' },
+    { value: 'LIVE', label: 'Live now' },
+    { value: 'CANCELLED', label: 'Cancelled' },
+  ];
+
+  const moduleOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All modules' },
+      ...modules.map((m) => ({
+        value: m.code,
+        label: m.label || `${m.code} · ${m.name}`,
+      })),
+    ],
+    [modules],
+  );
+
+  const handleSort = (colKey) => {
+    if (sortBy === colKey) {
+      setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(colKey);
+      setSortOrder('asc');
+    }
+    setPage(1);
+  };
+
+  const handleCollegeSelect = (val) => {
+    setCollegeId(val || 'all');
+    setBatchId('all');
+    setPage(1);
+  };
+
+  const handleBatchSelect = (val) => {
+    setBatchId(val || 'all');
+    setPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setCollegeId('all');
+    setBatchId('all');
+    setSearch('');
+    setDebouncedSearch('');
+    setStatus('all');
+    setModuleCode('all');
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    search ||
+      collegeId !== 'all' ||
+      batchId !== 'all' ||
+      status !== 'all' ||
+      moduleCode !== 'all',
+  );
+
+  const handleExportCsv = async () => {
+    setExporting(true);
     try {
-      const full = await batchesService.get(b.id);
-      setDetailBatch(full);
-    } catch (e) {
-      showToast(e.message, 'error');
+      const blob = await adminSessionsService.exportCsvBlob({
+        collegeId,
+        batchId,
+        status,
+        moduleCode,
+        search,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'admin-batches-sessions.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Exported batch sessions CSV successfully.', 'success');
+    } catch (err) {
+      showToast(err?.message || 'Unable to export sessions CSV.', 'error');
+    } finally {
+      setExporting(false);
     }
   };
 
-  const fields = (b) => [
-    {
-      name: 'name',
-      label: 'Batch Name',
-      required: true,
-      requiredMessage: 'Batch Name is required.',
-      value: b?.name,
-      placeholder: 'e.g. COEP Batch 2026-A',
-      hint: 'Cohort display name (min 2 characters)',
-      validate: validators.minLength(2, 'Batch Name'),
-    },
-    {
-      name: 'code',
-      label: 'Batch Code',
-      required: true,
-      requiredMessage: 'Batch Code is required.',
-      value: b?.code,
-      placeholder: 'COEP-B1',
-      hint: 'Unique alphanumeric code (e.g. COEP-B1)',
-      validate: validators.code('Batch Code', 'COEP-B1'),
-    },
-    {
-      name: 'collegeId',
-      label: 'College',
-      type: 'select',
-      required: true,
-      requiredMessage: 'Please select a College.',
-      disabled: Boolean(b),
-      value: b?.collegeId || colleges[0]?.id || '',
-      options: colleges.length
-        ? colleges.map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }))
-        : [{ value: '', label: 'No active colleges available' }],
-    },
-    {
-      name: 'courseId',
-      label: 'Course / Department',
-      type: 'select',
-      value: b?.courseId || '',
-      options: [
-        { value: '', label: 'None / General' },
-        ...(b ? courses.filter((cr) => cr.collegeId === b.collegeId) : courses).map((cr) => ({
-          value: cr.id,
-          label: `${cr.code} · ${cr.name}${cr.college ? ` (${cr.college.code})` : ''}`,
-        })),
-      ],
-    },
-    {
-      name: 'trainerId',
-      label: 'Trainer',
-      type: 'select',
-      value: b?.trainerId || '',
-      options: [{ value: '', label: 'Unassigned' }, ...trainers.map((t) => ({ value: t.id, label: t.fullName }))],
-    },
-    {
-      name: 'sandboxOrgId',
-      label: 'Default Salesforce Sandbox',
-      type: 'select',
-      full: true,
-      value: b?.sandboxOrgId || '',
-      options: [{ value: '', label: 'None' }, ...sandboxes.map((s) => ({ value: s.id, label: `${s.name} (${s.orgId})` }))],
-    },
-    {
-      name: 'startDate',
-      label: 'Start Date',
-      type: 'date',
-      required: true,
-      requiredMessage: 'Start Date is required.',
-      value: b?.startDate ? b.startDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
-      hint: 'Batch commencement date',
-    },
-    {
-      name: 'endDate',
-      label: 'End Date',
-      type: 'date',
-      value: b?.endDate ? b.endDate.slice(0, 10) : '',
-      hint: 'Optional completion date (must be on or after Start Date)',
-      validate: validators.dateOnOrAfter('startDate', 'Start Date'),
-    },
-    {
-      name: 'status',
-      label: 'Status',
-      type: 'select',
-      value: b?.status || 'ACTIVE',
-      options: [
-        { value: 'ACTIVE', label: 'Active' },
-        { value: 'INACTIVE', label: 'Inactive' },
-      ],
-    },
-    { name: 'description', label: 'Description', type: 'textarea', full: true, value: b?.description },
-  ];
+  if (loading && !data) {
+    return <BatchesSkeleton />;
+  }
+
+  if (error && !data) {
+    return (
+      <div className="w-full bg-white rounded-[16px] border border-[#FECACA] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-[10px] bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+            <AlertCircle size={20} />
+          </div>
+          <div>
+            <h2 className="text-[15px] font-bold text-[#1B2124]">
+              Unable to load Batches
+            </h2>
+            <p className="text-[13px] text-[#5C6B73] mt-0.5">{error}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => load(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-[#1E88E5] text-white text-[13px] font-semibold hover:bg-[#1976D2] cursor-pointer shrink-0"
+        >
+          <RefreshCw size={14} />
+          <span>Retry</span>
+        </button>
+      </div>
+    );
+  }
+
+  const items = data?.items || [];
+  const pagination = data?.pagination || {
+    total: 0,
+    page: 1,
+    limit: 12,
+    pages: 1,
+    startIndex: 0,
+    endIndex: 0,
+  };
+  const pageNumbers = getPageNumbers(pagination.page, pagination.pages);
 
   return (
-    <>
-      <PageHeader
-        title="Batches"
-        sub="Manage college-bound training cohorts, trainer assignments, and default Sandbox mappings"
-        actions={
-          canWrite ? (
-            <button type="button" className={btnClass('primary')} onClick={() => setModalBatch(null)}>
-              <Icon name="plus" size={16} /> Add Batch
+    <div className="w-full space-y-5">
+      {/* Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1
+            id="page-title"
+            tabIndex={-1}
+            className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#1B2124] leading-tight focus:outline-none"
+          >
+            Batches
+          </h1>
+          <p className="text-[13.5px] text-[#5C6B73] mt-0.5">
+            Schedule, edit and mark attendance for every batch
+          </p>
+        </div>
+
+        {canManageSessions ? (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingSession(null);
+              setScheduleModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 h-[40px] px-4 rounded-[10px] bg-[#1E88E5] hover:bg-[#1565C0] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer shrink-0"
+          >
+            <Plus size={16} strokeWidth={2.2} />
+            <span>Schedule session</span>
+          </button>
+        ) : null}
+      </header>
+
+      {/* Summary KPI Cards */}
+      <BatchSessionSummaryCards summary={data?.summary} />
+
+      {/* College & Batch Filter Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <SearchableSelect
+          aria-label="Filter sessions by college"
+          value={collegeId}
+          onChange={handleCollegeSelect}
+          options={collegeOptions}
+          searchPlaceholder="Search college..."
+          className="w-full h-[42px] px-3.5 rounded-[10px] border border-[#DCE5EB] bg-white text-[13.5px] font-medium text-[#1B2124] shadow-[0_1px_2px_rgba(16,24,40,0.03)] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 cursor-pointer"
+        />
+
+        <SearchableSelect
+          aria-label="Filter sessions by batch"
+          value={batchId}
+          onChange={handleBatchSelect}
+          options={batchOptions}
+          searchPlaceholder="Search batch..."
+          className="w-full h-[42px] px-3.5 rounded-[10px] border border-[#DCE5EB] bg-white text-[13.5px] font-medium text-[#1B2124] shadow-[0_1px_2px_rgba(16,24,40,0.03)] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 cursor-pointer"
+        />
+      </div>
+
+      {/* Main Sessions Table Card */}
+      <section className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
+        {/* Toolbar */}
+        <div className="p-4 border-b border-[#EEF3F6] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+            {/* Search */}
+            <div className="relative flex-1 min-w-[210px] max-w-[290px]">
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search topic, trainer..."
+                aria-label="Search topic or trainer"
+                className="w-full h-[38px] pl-9 pr-8 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] placeholder:text-[#8C9BA5] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 transition-colors"
+              />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setDebouncedSearch('');
+                    setPage(1);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8C9BA5] hover:text-[#1B2124] cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              ) : null}
+            </div>
+
+            {/* Status Filter */}
+            <div className="w-full sm:w-[148px]">
+              <SearchableSelect
+                aria-label="Filter by status"
+                value={status}
+                onChange={(val) => {
+                  setStatus(val || 'all');
+                  setPage(1);
+                }}
+                options={statusOptions}
+                className="w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 cursor-pointer"
+              />
+            </div>
+
+            {/* Module Filter */}
+            <div className="w-full sm:w-[195px]">
+              <SearchableSelect
+                aria-label="Filter by module"
+                value={moduleCode}
+                onChange={(val) => {
+                  setModuleCode(val || 'all');
+                  setPage(1);
+                }}
+                options={moduleOptions}
+                searchPlaceholder="Search module..."
+                className="w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 cursor-pointer"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 h-[38px] px-3.5 rounded-[10px] bg-white border border-[#DCE5EB] hover:bg-[#F4F8FA] text-[#1B2124] text-[13px] font-semibold transition-colors disabled:opacity-60 cursor-pointer shrink-0"
+          >
+            <Download size={14} className="text-[#5C6B73]" />
+            <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
+          </button>
+        </div>
+
+        {/* Sessions Table */}
+        <div className="w-full overflow-x-auto">
+          <table className="w-full border-collapse text-left min-w-[920px]">
+            <thead>
+              <tr className="bg-[#EEF2F6] border-b border-[#E2E8F0]">
+                {SORTABLE_COLUMNS.map((col, idx) => {
+                  const isActive = sortBy === col.key;
+                  const isRight = col.align === 'right';
+                  const padX = idx === 0 ? 'px-4' : 'px-3';
+
+                  return (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      className={`py-3 ${padX} text-[12px] font-semibold text-[#5C6B73] whitespace-nowrap select-none ${
+                        isRight ? 'text-right' : 'text-left'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col.key)}
+                        className={`group inline-flex items-center gap-1 hover:text-[#1B2124] transition-colors cursor-pointer ${
+                          isRight ? 'flex-row-reverse' : ''
+                        } ${isActive ? 'text-[#1B2124] font-bold' : ''}`}
+                      >
+                        <span>{col.label}</span>
+                        <SortIcon active={isActive} order={sortOrder} />
+                      </button>
+                    </th>
+                  );
+                })}
+                <th
+                  scope="col"
+                  className="py-3 px-3 text-left text-[12px] font-semibold text-[#5C6B73] whitespace-nowrap"
+                >
+                  Materials
+                </th>
+                <th
+                  scope="col"
+                  className="py-3 px-4 text-right text-[12px] font-semibold text-[#5C6B73] whitespace-nowrap w-[72px]"
+                >
+                  Actions
+                </th>
+              </tr>
+            </thead>
+
+            <tbody className={refreshing ? 'opacity-60 transition-opacity' : ''}>
+              {items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-14 px-6 text-center">
+                    <div className="mx-auto w-11 h-11 rounded-full bg-[#F1F5F9] text-[#64748B] flex items-center justify-center mb-3">
+                      <Calendar size={20} />
+                    </div>
+                    <div className="text-[14px] font-bold text-[#1B2124]">
+                      No sessions match your filters
+                    </div>
+                    <p className="text-[12.5px] text-[#6B7A86] mt-1">
+                      {hasActiveFilters
+                        ? 'Try adjusting status, college, batch, or module filters.'
+                        : 'Schedule a new session to get started.'}
+                    </p>
+                    {hasActiveFilters ? (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] border border-[#DCE5EB] bg-white hover:bg-[#F4F8FA] text-[12.5px] font-semibold text-[#1B2124] cursor-pointer"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Show all sessions</span>
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : (
+                items.map((session) => (
+                  <tr
+                    key={session.id}
+                    onClick={() => setViewingSession(session)}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setViewingSession(session);
+                      }
+                    }}
+                    className="border-b border-[#EEF3F6] last:border-b-0 hover:bg-[#F8FBFE] transition-colors cursor-pointer focus:outline-none focus:bg-[#F0F7FF]"
+                  >
+                    {/* Date & time */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="text-[13px] font-bold text-[#1B2124] leading-tight">
+                        {session.dateLabel || session.scheduledDate}
+                      </div>
+                      <div className="text-[11.5px] text-[#6B7A86] leading-tight mt-0.5">
+                        {session.timeRange || '7:00 AM – 9:00 AM'}
+                      </div>
+                    </td>
+
+                    {/* Batch */}
+                    <td className="py-3.5 px-3 whitespace-nowrap text-[13px] font-medium text-[#1B2124]">
+                      {session.batchCode}
+                    </td>
+
+                    {/* Session */}
+                    <td className="py-3.5 px-3">
+                      <div className="text-[13px] font-semibold text-[#1B2124] leading-tight">
+                        #{session.sessionNumber} · {session.title}
+                      </div>
+                      <div className="text-[11.5px] text-[#6B7A86] leading-tight mt-0.5">
+                        {session.moduleLabel}
+                      </div>
+                    </td>
+
+                    {/* Trainer */}
+                    <td className="py-3.5 px-3 whitespace-nowrap text-[13px] text-[#4D595E]">
+                      {session.trainerName}
+                    </td>
+
+                    {/* Status */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <SessionStatusBadge status={session.status} />
+                    </td>
+
+                    {/* Attendance */}
+                    <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-semibold text-[#1B2124] tabular-nums">
+                      {session.attendancePct !== null && session.attendancePct !== undefined
+                        ? `${session.attendancePct}%`
+                        : '—'}
+                    </td>
+
+                    {/* Materials */}
+                    <td
+                      className="py-3.5 px-3 whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMaterialsSession(session);
+                        }}
+                        aria-label={`View materials for session #${session.sessionNumber} ${session.title}`}
+                        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#4D595E] hover:text-[#1E88E5] transition-colors cursor-pointer"
+                      >
+                        <BookOpen size={14} strokeWidth={1.8} />
+                        <span>Materials</span>
+                      </button>
+                    </td>
+
+                    {/* Actions */}
+                    <td
+                      className="py-3.5 px-4 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {canManageSessions ? (
+                        <button
+                          type="button"
+                          title="Edit session"
+                          aria-label={`Edit session #${session.sessionNumber} ${session.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingSession(session);
+                            setScheduleModalOpen(true);
+                          }}
+                          className="w-7 h-7 rounded-[7px] inline-flex items-center justify-center text-[#5C6B73] hover:bg-[#EEF3F6] hover:text-[#1E88E5] transition-colors cursor-pointer"
+                        >
+                          <SquarePen size={15} strokeWidth={1.8} />
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="px-4 py-3.5 border-t border-[#EEF3F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-[12.5px] text-[#5C6B73]">
+            {pagination.total > 0 ? (
+              <>
+                Showing {pagination.startIndex}–{pagination.endIndex} of{' '}
+                {Number(pagination.total).toLocaleString()}
+              </>
+            ) : (
+              'Showing 0 results'
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPage(Math.max(1, pagination.page - 1))}
+              disabled={pagination.page <= 1}
+              aria-label="Previous page"
+              className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#5C6B73] hover:bg-[#F4F8FA] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              <ChevronLeft size={15} />
             </button>
-          ) : null
+
+            {pageNumbers.map((num) => {
+              const active = num === pagination.page;
+              return (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setPage(num)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-w-[32px] h-8 px-2 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1E88E5] text-white shadow-sm'
+                      : 'text-[#4D595E] hover:bg-[#F4F8FA]'
+                  }`}
+                >
+                  {num}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setPage(Math.min(pagination.pages, pagination.page + 1))}
+              disabled={pagination.page >= pagination.pages}
+              aria-label="Next page"
+              className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#5C6B73] hover:bg-[#F4F8FA] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Modals */}
+      <ScheduleSessionModal
+        open={scheduleModalOpen}
+        session={editingSession}
+        colleges={colleges}
+        batches={allBatches}
+        trainers={trainers}
+        modules={modules}
+        defaultCollegeId={collegeId}
+        defaultBatchId={batchId}
+        onClose={() => {
+          setScheduleModalOpen(false);
+          setEditingSession(null);
+        }}
+        onSaved={(_, wasEdit) => {
+          showToast(
+            wasEdit
+              ? 'Session updated successfully.'
+              : 'Session scheduled successfully.',
+            'success',
+          );
+          load(false);
+        }}
+      />
+
+      <SessionMaterialsModal
+        open={Boolean(materialsSession)}
+        session={materialsSession}
+        onClose={() => setMaterialsSession(null)}
+        onEdit={
+          canManageSessions
+            ? (sess) => {
+                setEditingSession(sess);
+                setScheduleModalOpen(true);
+              }
+            : undefined
         }
       />
 
-      <Card flush>
-        <div className="flex gap-2.5 flex-wrap items-center px-[22px] pt-4 pb-3">
-          <div className="relative flex-[1_1_220px] max-w-[320px]">
-            <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4d595e]" />
-            <input
-              type="search"
-              className={`${INPUT_CLS} !pl-9`}
-              placeholder="Search batch name or code…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          {roleCode !== 'COLLEGE_COORDINATOR' ? (
-            <SearchableSelect
-              className={`${SELECT_CLS} !w-auto min-w-[180px]`}
-              value={collegeId}
-              searchPlaceholder="Search college..."
-              onChange={(e) => {
-                setCollegeId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All Colleges</option>
-              {colleges.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} · {c.name}
-                </option>
-              ))}
-            </SearchableSelect>
-          ) : null}
-        </div>
-
-        {loading ? (
-          <p className="p-6 text-[#4d595e]">Loading batches…</p>
-        ) : data.items.length ? (
-          <>
-            <div className="overflow-x-auto">
-              <table className={TABLE_CLS}>
-                <thead>
-                  <tr>
-                    <th className={TH_CLS}>Batch</th>
-                    <th className={TH_CLS}>College</th>
-                    <th className={TH_CLS}>Course</th>
-                    <th className={TH_CLS}>Trainer</th>
-                    <th className={TH_CLS}>Default Sandbox</th>
-                    <th className={TH_CLS}>Start Date</th>
-                    <th className={`${TH_CLS} !text-right`}>Students</th>
-                    <th className={TH_CLS}>Status</th>
-                    <th className={TH_CLS} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((b) => (
-                    <tr key={b.id} className={TBODY_TR_CLS}>
-                      <td className={TD_CLS}>
-                        <b>{b.code}</b>
-                        <div className="text-[12px] text-[#4d595e]">{b.name}</div>
-                      </td>
-                      <td className={TD_CLS}>
-                        {b.college ? (
-                          <Link to={`/admin/colleges/${b.college.id}`} className="text-[#0176d3] hover:underline">
-                            {b.college.code} · {b.college.name}
-                          </Link>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className={TD_CLS}>{b.course ? `${b.course.code} · ${b.course.name}` : '—'}</td>
-                      <td className={TD_CLS}>{b.trainer?.fullName || '—'}</td>
-                      <td className={TD_CLS}>{b.sandboxOrg ? `${b.sandboxOrg.name}` : '—'}</td>
-                      <td className={`${TD_CLS} tabular-nums`}>{new Date(b.startDate).toLocaleDateString()}</td>
-                      <td className={`${TD_CLS} text-right tabular-nums font-semibold`}>
-                        <button
-                          type="button"
-                          className="text-[#0176d3] hover:underline"
-                          onClick={() => openBatchDetails(b)}
-                        >
-                          {b._count?.students ?? 0}
-                        </button>
-                      </td>
-                      <td className={TD_CLS}>
-                        <StatusBadge status={b.status} />
-                      </td>
-                      <td className={`${TD_CLS} whitespace-nowrap text-right [&_button+button]:ml-1`}>
-                        <button
-                          type="button"
-                          className={btnClass('ghost', { icon: true })}
-                          title="View Batch & Child Students"
-                          onClick={() => openBatchDetails(b)}
-                        >
-                          <Icon name="eye" size={16} />
-                        </button>
-                        {canWrite ? (
-                          <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => setModalBatch(b)}>
-                            <Icon name="edit" size={16} />
-                          </button>
-                        ) : null}
-                        {canDelete ? (
-                          <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => handleDelete(b)}>
-                            <Icon name="trash" size={16} />
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar page={data.page} pages={data.pages} total={data.total} limit={data.limit} onPageChange={setPage} />
-          </>
-        ) : (
-          <EmptyState title="No batches found" icon="layers" />
-        )}
-      </Card>
-
-      {modalBatch !== undefined ? (
-        <FormModal
-          title={modalBatch ? `Edit Batch · ${modalBatch.code}` : 'Add Batch'}
-          submitLabel={modalBatch ? 'Save Changes' : 'Create Batch'}
-          wide
-          fields={fields(modalBatch)}
-          onSubmit={async (v) => {
-            try {
-              const payload = {
-                ...v,
-                courseId: v.courseId || null,
-                trainerId: v.trainerId || null,
-                sandboxOrgId: v.sandboxOrgId || null,
-                endDate: v.endDate || null,
-              };
-              if (modalBatch) {
-                await batchesService.update(modalBatch.id, payload);
-                showToast('Batch updated.');
-              } else {
-                await batchesService.create(payload);
-                showToast('Batch created.');
+      <AdminSessionDetailModal
+        open={Boolean(viewingSession)}
+        session={viewingSession}
+        onClose={() => setViewingSession(null)}
+        onEdit={
+          canManageSessions
+            ? (sess) => {
+                setEditingSession(sess);
+                setScheduleModalOpen(true);
               }
-              load();
-            } catch (e) {
-              return e;
-            }
-          }}
-          onClose={() => setModalBatch(undefined)}
-        />
-      ) : null}
-
-      {detailBatch ? (
-        <Modal
-          title={`${detailBatch.name} (${detailBatch.code}) — Parent & Child Records`}
-          wide
-          closeLabel="Close"
-          onClose={() => setDetailBatch(null)}
-        >
-          <div className="space-y-4">
-            <dl className={KV_CLS}>
-              <dt>Parent College</dt>
-              <dd>
-                {detailBatch.college ? (
-                  <Link
-                    to={`/admin/colleges/${detailBatch.college.id}`}
-                    className="text-[#0176d3] hover:underline"
-                    onClick={() => setDetailBatch(null)}
-                  >
-                    {detailBatch.college.name} ({detailBatch.college.code})
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </dd>
-              <dt>Course</dt>
-              <dd>{detailBatch.course ? `${detailBatch.course.name} (${detailBatch.course.code})` : '—'}</dd>
-              <dt>Trainer</dt>
-              <dd>{detailBatch.trainer ? `${detailBatch.trainer.fullName} (${detailBatch.trainer.trainerId})` : '—'}</dd>
-              <dt>Assigned Sandbox</dt>
-              <dd>
-                {detailBatch.sandboxOrg ? (
-                  <Link
-                    to={`/admin/sandboxes/${detailBatch.sandboxOrg.id}`}
-                    className="text-[#0176d3] hover:underline"
-                    onClick={() => setDetailBatch(null)}
-                  >
-                    {detailBatch.sandboxOrg.name} ({detailBatch.sandboxOrg.orgId})
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </dd>
-            </dl>
-
-            <div>
-              <h3 className="text-[13.5px] font-bold mb-2">
-                Associated Child Students ({detailBatch.students?.length || 0})
-              </h3>
-              {detailBatch.students?.length ? (
-                <div className="overflow-x-auto border border-[#e3ecef] rounded-[10px]">
-                  <table className={TABLE_CLS}>
-                    <thead>
-                      <tr>
-                        <th className={TH_CLS}>Student</th>
-                        <th className={TH_CLS}>Sandbox</th>
-                        <th className={TH_CLS}>Status</th>
-                        {canDelete ? <th className={TH_CLS} /> : null}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detailBatch.students.map((st) => (
-                        <tr key={st.id} className={TBODY_TR_CLS}>
-                          <td className={TD_CLS}>
-                            <Link
-                              to={`/admin/students/${st.id}`}
-                              className="text-[#0176d3] hover:underline"
-                              onClick={() => setDetailBatch(null)}
-                            >
-                              <b>{st.fullName}</b>
-                            </Link>
-                            <div className="text-[12px] text-[#4d595e]">{st.studentId}</div>
-                          </td>
-                          <td className={TD_CLS}>{st.assignedSandbox?.name || 'Unassigned'}</td>
-                          <td className={TD_CLS}>
-                            <VerificationBadge status={st.verificationStatus} />
-                          </td>
-                          {canDelete ? (
-                            <td className={`${TD_CLS} text-right`}>
-                              <button
-                                type="button"
-                                className={btnClass('ghost', { icon: true })}
-                                title={`Delete student ${st.fullName}`}
-                                onClick={() =>
-                                  guardedDelete({
-                                    title: 'Delete student?',
-                                    message: `Delete ${st.fullName} (${st.studentId})? Active sessions will be revoked immediately.`,
-                                    confirmLabel: 'Delete Student',
-                                    successMessage: 'Student deleted.',
-                                    onConfirmDelete: () => studentsService.remove(st.id),
-                                    onSuccess: async () => {
-                                      await load();
-                                      const refreshed = await batchesService.get(detailBatch.id);
-                                      setDetailBatch(refreshed);
-                                    },
-                                  })
-                                }
-                              >
-                                <Icon name="trash" size={16} />
-                              </button>
-                            </td>
-                          ) : null}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <EmptyState title="No child students assigned to this batch" icon="users" />
-              )}
-            </div>
-          </div>
-        </Modal>
-      ) : null}
-    </>
+            : undefined
+        }
+      />
+    </div>
   );
 }

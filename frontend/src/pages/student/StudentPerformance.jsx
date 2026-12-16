@@ -13,6 +13,8 @@ import BatchAverageComparison from '../../components/student-performance/BatchAv
 import SandboxLoginHeatmap from '../../components/student-performance/SandboxLoginHeatmap.jsx';
 import TrailheadPointsTrend from '../../components/student-performance/TrailheadPointsTrend.jsx';
 import RecentTrailheadBadges from '../../components/student-performance/RecentTrailheadBadges.jsx';
+import SalesforceVerificationBanner, { SalesforceLockedCard } from '../../components/common/SalesforceVerificationBanner.jsx';
+import { isSfVerified, normalizeSfConnection } from '../../utils/salesforceVerification.js';
 
 export default function StudentPerformance() {
   const showToast = useToast();
@@ -78,27 +80,80 @@ export default function StudentPerformance() {
   }
 
   const firstName = perf.student?.firstName || 'You';
+  const sfConn = normalizeSfConnection(perf.salesforceConnection);
+  const verified =
+    perf.verified !== undefined
+      ? Boolean(perf.verified)
+      : perf.salesforceConnection
+        ? isSfVerified(perf.salesforceConnection)
+        : true;
+
+  const comparisonItems = Array.isArray(perf.batchComparison?.items)
+    ? perf.batchComparison.items
+    : [
+        {
+          id: 'trailheadPoints',
+          label: 'Trailhead points',
+          student: perf.batchComparison?.trailheadPoints?.student ?? null,
+          batchAvg: perf.batchComparison?.trailheadPoints?.batchAvg ?? null,
+        },
+        {
+          id: 'sandboxLogins30d',
+          label: 'Sandbox logins (30d)',
+          student: perf.batchComparison?.sandboxLogins30d?.student ?? null,
+          batchAvg: perf.batchComparison?.sandboxLogins30d?.batchAvg ?? null,
+        },
+        {
+          id: 'attendancePct',
+          label: 'Attendance %',
+          student: perf.batchComparison?.attendancePct?.student ?? null,
+          batchAvg: perf.batchComparison?.attendancePct?.batchAvg ?? null,
+          unit: '%',
+        },
+      ];
 
   return (
     <div className="w-full space-y-5">
       {/* Row 1: Header */}
       <PerformanceHeader refreshing={refreshing} onRefresh={() => load(true)} />
 
+      {!verified && (
+        <SalesforceVerificationBanner
+          connection={sfConn}
+          onVerified={() => load(true)}
+        />
+      )}
+
       {/* Row 2: Five Performance Statistics Cards */}
       <PerformanceStats
         sandboxLogins={perf.sandboxLogins}
         batchComparison={perf.batchComparison}
+        verified={verified}
       />
 
-      {/* Row 3: Weekly Sandbox Logins + You vs Batch Average */}
+      {/* Row 3: Weekly Sandbox Logins (gated on Sandbox) + You vs Batch Average */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-5 items-stretch">
-        <WeeklySandboxLogins data={perf.sandboxLogins?.weekly} />
-        <BatchAverageComparison items={perf.batchComparison?.items || []} />
+        {!verified ? (
+          <SalesforceLockedCard
+            title="Weekly Sandbox logins locked"
+            connection={sfConn}
+          />
+        ) : (
+          <WeeklySandboxLogins data={perf.sandboxLogins?.weekly} />
+        )}
+        <BatchAverageComparison items={comparisonItems} />
       </div>
 
-      {/* Row 4: Sandbox Login Heatmap + Trailhead Points Trend */}
+      {/* Row 4: Sandbox Login Heatmap (gated on Sandbox) + Trailhead Points Trend (always visible) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        <SandboxLoginHeatmap days={perf.sandboxLogins?.heatmap90Days} />
+        {!verified ? (
+          <SalesforceLockedCard
+            title="Sandbox login heatmap locked"
+            connection={sfConn}
+          />
+        ) : (
+          <SandboxLoginHeatmap days={perf.sandboxLogins?.heatmap90Days} />
+        )}
         <TrailheadPointsTrend
           data={perf.pointsTrend}
           studentName={firstName}
@@ -106,7 +161,7 @@ export default function StudentPerformance() {
         />
       </div>
 
-      {/* Row 5: Full-Width Recent Trailhead Badges */}
+      {/* Row 5: Full-Width Recent Trailhead Badges (always independent of Sandbox verification) */}
       <RecentTrailheadBadges
         trailhead={perf.trailhead}
         onRetry={() => load(true)}

@@ -4,6 +4,7 @@ import { Medal } from 'lucide-react';
 function PodiumCard({
   entry,
   place,
+  showCollege = false,
   onSelect,
 }) {
   if (!entry) return null;
@@ -53,8 +54,10 @@ function PodiumCard({
       >
         {entry.fullName}
       </div>
-      <div className="w-full text-[12px] text-[#6B7A86] mt-0.5 truncate">
-        {entry.batchCode}
+      <div className="w-full text-[12px] text-[#6B7A86] mt-0.5 truncate" title={entry.collegeName || entry.batchCode}>
+        {showCollege && entry.collegeCode
+          ? `${entry.batchCode} · ${entry.collegeCode}`
+          : entry.batchCode}
       </div>
 
       <div
@@ -68,7 +71,7 @@ function PodiumCard({
   );
 }
 
-export default function LeaderboardPodium({ topThree = [], onSelectLearner }) {
+export default function LeaderboardPodium({ topThree = [], showCollege = false, onSelectLearner }) {
   if (!Array.isArray(topThree) || topThree.length === 0) {
     return null;
   }
@@ -83,13 +86,13 @@ export default function LeaderboardPodium({ topThree = [], onSelectLearner }) {
       className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end"
     >
       <div className="order-2 md:order-1 w-full min-w-0">
-        <PodiumCard entry={second} place={2} onSelect={onSelectLearner} />
+        <PodiumCard entry={second} place={2} showCollege={showCollege} onSelect={onSelectLearner} />
       </div>
       <div className="order-1 md:order-2 w-full min-w-0">
-        <PodiumCard entry={first} place={1} onSelect={onSelectLearner} />
+        <PodiumCard entry={first} place={1} showCollege={showCollege} onSelect={onSelectLearner} />
       </div>
       <div className="order-3 md:order-3 w-full min-w-0">
-        <PodiumCard entry={third} place={3} onSelect={onSelectLearner} />
+        <PodiumCard entry={third} place={3} showCollege={showCollege} onSelect={onSelectLearner} />
       </div>
     </section>
   );

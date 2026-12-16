@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { OrgKind, Prisma, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { SalesforceApiService } from './salesforce-api.service';
+import { SalesforceVerificationService } from './salesforce-verification.service';
 
 export type MonitoringConnectionStatus = 'CONNECTED' | 'NEEDS_AUTH' | 'FAILED' | 'NOT_ASSIGNED';
 
@@ -13,6 +14,7 @@ export class AdminSalesforceService {
     private readonly prisma: PrismaService,
     private readonly sfApi: SalesforceApiService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   private deriveConnectionStatus(
@@ -115,6 +117,7 @@ export class AdminSalesforceService {
               instanceUrl: true,
               status: true,
               sandboxType: true,
+              orgKind: true,
               configuration: {
                 select: { apiVersion: true, lastTestedAt: true, lastTestStatus: true, lastTestMessage: true },
               },
@@ -151,14 +154,18 @@ export class AdminSalesforceService {
     ]);
 
     const orgIds = Array.from(new Set(students.map((s) => s.assignedSandboxId).filter(Boolean))) as string[];
-    const { latestSyncByOrg, oauthCountByOrg } = await this.getSandboxTelemetryMaps(orgIds);
+    const [{ latestSyncByOrg, oauthCountByOrg }, verMap] = await Promise.all([
+      this.getSandboxTelemetryMaps(orgIds),
+      this.sfVerification ? this.sfVerification.batchEvaluateStudents(students) : Promise.resolve(new Map()),
+    ]);
 
     let rows = students.map((s) => {
       const latestSync = s.assignedSandboxId ? latestSyncByOrg.get(s.assignedSandboxId) : null;
       const oauthCount = s.assignedSandboxId ? oauthCountByOrg.get(s.assignedSandboxId) || 0 : 0;
+      const sfVer = verMap.get(s.id) || this.fallbackStudentVerification(s);
       const connectionStatus = this.deriveConnectionStatus(s.assignedSandbox, latestSync, oauthCount);
       const lastLogin = s.loginHistory?.[0] || null;
-      const lastLoginDate = s.lastSuccessfulLoginAt || lastLogin?.createdAt || null;
+      const lastLoginDate = sfVer.verified ? s.lastSuccessfulLoginAt || lastLogin?.createdAt || null : null;
 
       return {
         id: s.id,
@@ -175,12 +182,20 @@ export class AdminSalesforceService {
         salesforceOrganizationId: s.assignedSandbox?.orgId || s.salesforceOrganizationId || null,
         sandboxStatus: s.assignedSandbox?.status || null,
         connectionStatus,
+        salesforceVerified: sfVer.verified,
+        salesforceVerificationStatus: sfVer.status,
+        salesforceVerificationLabel: sfVer.statusLabel,
+        instanceUrl: sfVer.instanceUrl || s.assignedSandbox?.instanceUrl || null,
+        environmentType: sfVer.environmentType || s.assignedSandbox?.sandboxType || null,
+        lastVerifiedAt: sfVer.lastVerifiedAt || null,
+        tokenExpiresAt: sfVer.tokenExpiresAt || null,
+        verificationError: sfVer.errorMessage || null,
         lastTestStatus: s.assignedSandbox?.configuration?.lastTestStatus || null,
         studentLoginStatus: s.verificationStatus,
         lastLoginOutcome: lastLogin?.status || null,
         lastLoginDate,
-        lastSyncedAt: latestSync?.completedAt || latestSync?.startedAt || null,
-        lastSyncStatus: latestSync?.status || null,
+        lastSyncedAt: sfVer.verified ? sfVer.lastSyncedAt || latestSync?.completedAt || latestSync?.startedAt || null : null,
+        lastSyncStatus: sfVer.verified ? latestSync?.status || null : null,
         accountStatus: s.status,
       };
     });
@@ -228,6 +243,12 @@ export class AdminSalesforceService {
       needsAuthCount: rows.filter((r) => r.connectionStatus === 'NEEDS_AUTH').length,
       failedCount: rows.filter((r) => r.connectionStatus === 'FAILED').length,
       unassignedCount: rows.filter((r) => r.connectionStatus === 'NOT_ASSIGNED').length,
+      verifiedCount: rows.filter((r) => r.salesforceVerified).length,
+      unverifiedCount: rows.filter((r) => !r.salesforceVerified).length,
+      pendingVerificationCount: rows.filter((r) => r.salesforceVerificationStatus === 'PENDING_VERIFICATION').length,
+      expiredCount: rows.filter((r) => r.salesforceVerificationStatus === 'CONNECTION_EXPIRED').length,
+      revokedCount: rows.filter((r) => r.salesforceVerificationStatus === 'REVOKED').length,
+      failedOrErrorCount: rows.filter((r) => ['VERIFICATION_FAILED', 'CONNECTION_ERROR'].includes(r.salesforceVerificationStatus)).length,
     };
 
     return {
@@ -291,7 +312,10 @@ export class AdminSalesforceService {
     const orgIds = Array.from(
       new Set([...sandboxes.map((s) => s.id), ...students.map((st) => st.assignedSandboxId).filter(Boolean) as string[]]),
     );
-    const { latestSyncByOrg, oauthCountByOrg } = await this.getSandboxTelemetryMaps(orgIds);
+    const [{ latestSyncByOrg, oauthCountByOrg }, verMap] = await Promise.all([
+      this.getSandboxTelemetryMaps(orgIds),
+      this.sfVerification ? this.sfVerification.batchEvaluateStudents(students) : Promise.resolve(new Map()),
+    ]);
 
     const buildCounts = (syncRow: any) => ({
       totalObjects: syncRow?.totalObjectsCount ?? 0,
@@ -331,6 +355,7 @@ export class AdminSalesforceService {
     let studentRows = students.map((st) => {
       const syncRow = st.assignedSandboxId ? latestSyncByOrg.get(st.assignedSandboxId) : null;
       const oauthCount = st.assignedSandboxId ? oauthCountByOrg.get(st.assignedSandboxId) || 0 : 0;
+      const sfVer = verMap.get(st.id) || this.fallbackStudentVerification(st);
       const connectionStatus = this.deriveConnectionStatus(st.assignedSandbox, syncRow, oauthCount);
       return {
         id: st.id,
@@ -344,9 +369,16 @@ export class AdminSalesforceService {
         sandboxName: st.assignedSandbox?.name || st.salesforceSandboxName || 'Unassigned',
         orgId: st.assignedSandbox?.orgId || st.salesforceOrganizationId || null,
         connectionStatus,
-        lastSyncedAt: syncRow?.completedAt || syncRow?.startedAt || null,
-        lastSyncStatus: syncRow?.status || null,
-        counts: buildCounts(syncRow),
+        salesforceVerified: sfVer.verified,
+        salesforceVerificationStatus: sfVer.status,
+        salesforceVerificationLabel: sfVer.statusLabel,
+        instanceUrl: sfVer.instanceUrl || st.assignedSandbox?.instanceUrl || null,
+        lastVerifiedAt: sfVer.lastVerifiedAt || null,
+        tokenExpiresAt: sfVer.tokenExpiresAt || null,
+        verificationError: sfVer.errorMessage || null,
+        lastSyncedAt: sfVer.verified ? sfVer.lastSyncedAt || syncRow?.completedAt || syncRow?.startedAt || null : null,
+        lastSyncStatus: sfVer.verified ? syncRow?.status || null : null,
+        counts: sfVer.verified ? buildCounts(syncRow) : null,
       };
     });
 
@@ -385,8 +417,14 @@ export class AdminSalesforceService {
     });
     if (!student) throw new NotFoundException('Student not found.');
 
+    const sfConnection = this.sfVerification
+      ? await this.sfVerification.resolveForStudent(student.id)
+      : this.fallbackStudentVerification(student);
+
     let salesforceSummary: any = {
       connected: false,
+      verified: sfConnection.verified,
+      salesforceConnection: sfConnection,
       source: 'CACHE',
       syncStatus: 'NOT_SYNCED',
       counts: null,
@@ -397,8 +435,13 @@ export class AdminSalesforceService {
     };
 
     if (!student.assignedSandbox) {
-      salesforceSummary.error = 'No Salesforce Sandbox is assigned to this student.';
-      return { student, salesforceSummary };
+      salesforceSummary.error = sfConnection.message || 'No Salesforce Sandbox is assigned to this student.';
+      return { student, salesforceConnection: sfConnection, salesforceSummary };
+    }
+
+    if (!sfConnection.verified) {
+      salesforceSummary.error = sfConnection.message || 'Student Salesforce Sandbox is not verified yet.';
+      return { student, salesforceConnection: sfConnection, salesforceSummary };
     }
 
     try {
@@ -411,6 +454,8 @@ export class AdminSalesforceService {
       });
       salesforceSummary = {
         connected: Boolean(ctx.accessToken) || overview.counts.totalObjects > 0,
+        verified: true,
+        salesforceConnection: sfConnection,
         hasLiveToken: Boolean(ctx.accessToken),
         ...overview,
         totalObjects: overview.counts.totalObjects,
@@ -433,7 +478,48 @@ export class AdminSalesforceService {
       });
     }
 
-    return { student, salesforceSummary };
+    return { student, salesforceConnection: sfConnection, salesforceSummary };
+  }
+
+  private fallbackStudentVerification(student: any) {
+    const raw = String(student?.verificationStatus || 'PENDING').toUpperCase();
+    const verified = raw === VerificationStatus.VERIFIED && Boolean(student?.assignedSandboxId);
+    const status = verified
+      ? 'VERIFIED'
+      : !student?.assignedSandboxId
+        ? 'NOT_CONNECTED'
+        : raw === 'REVOKED'
+          ? 'REVOKED'
+          : raw === 'MISMATCH' || raw === 'FAILED'
+            ? 'VERIFICATION_FAILED'
+            : raw === 'EXPIRED'
+              ? 'CONNECTION_EXPIRED'
+              : 'PENDING_VERIFICATION';
+    const labels: Record<string, string> = {
+      NOT_CONNECTED: 'Not Connected',
+      PENDING_VERIFICATION: 'Pending Verification',
+      VERIFIED: 'Verified',
+      CONNECTION_EXPIRED: 'Connection Expired',
+      REVOKED: 'Revoked',
+      VERIFICATION_FAILED: 'Verification Failed',
+      CONNECTION_ERROR: 'Connection Error',
+    };
+    return {
+      verified,
+      status,
+      statusLabel: labels[status] || 'Not Connected',
+      message: verified
+        ? 'Salesforce Sandbox connected and verified.'
+        : 'Your Salesforce Sandbox account has not been verified yet. Please connect and verify your Salesforce account to access your Salesforce performance data.',
+      orgId: student?.assignedSandbox?.orgId || student?.salesforceOrganizationId || null,
+      orgName: student?.assignedSandbox?.name || student?.salesforceSandboxName || null,
+      instanceUrl: student?.assignedSandbox?.instanceUrl || null,
+      environmentType: student?.assignedSandbox?.sandboxType || null,
+      lastVerifiedAt: null,
+      lastSyncedAt: null,
+      tokenExpiresAt: null,
+      errorMessage: null,
+    };
   }
 
   async resolveTargetContext(

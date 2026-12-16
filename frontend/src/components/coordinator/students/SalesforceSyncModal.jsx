@@ -4,9 +4,11 @@ import { coordinatorStudentService } from '../../../services/coordinatorStudentS
 
 export default function SalesforceSyncModal({
   open,
+  selectedCollegeId = 'all',
   selectedBatchId = 'all',
   selectedBatchCode = '',
   totalStudents = 0,
+  service = coordinatorStudentService,
   onClose,
   onSynced,
 }) {
@@ -29,11 +31,13 @@ export default function SalesforceSyncModal({
     setSyncing(true);
     setError('');
     try {
-      const payload =
-        scope === 'batch' && selectedBatchId && selectedBatchId !== 'all'
+      const payload = {
+        ...(selectedCollegeId && selectedCollegeId !== 'all' ? { collegeId: selectedCollegeId } : {}),
+        ...(scope === 'batch' && selectedBatchId && selectedBatchId !== 'all'
           ? { batchId: selectedBatchId }
-          : {};
-      const res = await coordinatorStudentService.syncSalesforce(payload);
+          : {}),
+      };
+      const res = await service.syncSalesforce(payload);
       setResult(res);
       onSynced?.(res);
     } catch (err) {

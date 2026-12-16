@@ -34,11 +34,11 @@ function getAvatarBg(seed = '') {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-function RankBadge({ rank }) {
+function RankBadge({ rank, fallbackLabel = 'Unlinked' }) {
   if (!rank) {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-[7px] text-[11.5px] font-medium bg-[#F1F5F9] text-[#64748B]">
-        Unlinked
+        {fallbackLabel}
       </span>
     );
   }
@@ -97,6 +97,8 @@ export default function TrailheadProfilesTable({
   sortOrder = 'asc',
   loading = false,
   exporting = false,
+  unavailableLabel = '—',
+  unlinkedLabel = 'Unavailable',
   onSearchChange,
   onRankFilterChange,
   onSort,
@@ -309,47 +311,47 @@ export default function TrailheadProfilesTable({
                           <ExternalLink size={11} className="opacity-70" />
                         </a>
                       ) : (
-                        <span className="text-[#8C9BA5]">Unavailable</span>
+                        <span className="text-[#8C9BA5]">{unlinkedLabel}</span>
                       )}
                     </td>
 
                     {/* Rank */}
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      <RankBadge rank={row.rank} />
+                      <RankBadge rank={row.rank} fallbackLabel={unavailableLabel === 'N/A' ? 'N/A' : 'Unlinked'} />
                     </td>
 
                     {/* Points */}
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-bold text-[#1B2124] tabular-nums">
                       {row.totalPoints !== null && row.totalPoints !== undefined
                         ? Number(row.totalPoints).toLocaleString()
-                        : '—'}
+                        : unavailableLabel}
                     </td>
 
                     {/* Badges */}
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] text-[#1B2124] tabular-nums">
                       {row.totalBadges !== null && row.totalBadges !== undefined
                         ? row.totalBadges
-                        : '—'}
+                        : unavailableLabel}
                     </td>
 
                     {/* Trails */}
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] text-[#1B2124] tabular-nums">
                       {row.totalTrailsCompleted !== null && row.totalTrailsCompleted !== undefined
                         ? row.totalTrailsCompleted
-                        : '—'}
+                        : unavailableLabel}
                     </td>
 
                     {/* Superbadges */}
                     <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] text-[#1B2124] tabular-nums">
                       {row.totalSuperbadges !== null && row.totalSuperbadges !== undefined
                         ? row.totalSuperbadges
-                        : '—'}
+                        : unavailableLabel}
                     </td>
 
                     {/* 7-day gain */}
                     <td className="py-3.5 px-5 text-right whitespace-nowrap text-[13px] font-semibold tabular-nums">
                       {row.sevenDayGain === null || row.sevenDayGain === undefined ? (
-                        <span className="text-[#8C9BA5]">—</span>
+                        <span className="text-[#8C9BA5]">{unavailableLabel}</span>
                       ) : row.sevenDayGain > 0 ? (
                         <span className="text-[#059669]">+{row.sevenDayGain.toLocaleString()}</span>
                       ) : (

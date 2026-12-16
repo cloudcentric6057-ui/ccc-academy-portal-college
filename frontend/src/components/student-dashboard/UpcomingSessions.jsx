@@ -1,46 +1,12 @@
 import React from 'react';
 import Badge from '../common/Badge.jsx';
-
-const DEFAULT_SESSIONS = [
-  {
-    id: '29',
-    day: '9',
-    month: 'DEC',
-    title: '#29 · Connecting & shaping data',
-    meta: 'M6 · Wed 7:00 AM–9:00 AM · Karthik Raman',
-    status: 'Upcoming',
-  },
-  {
-    id: '30',
-    day: '10',
-    month: 'DEC',
-    title: '#30 · Calculated fields',
-    meta: 'M6 · Thu 7:00 AM–9:00 AM · Karthik Raman',
-    status: 'Upcoming',
-  },
-  {
-    id: '31',
-    day: '11',
-    month: 'DEC',
-    title: '#31 · Dashboard design',
-    meta: 'M6 · Fri 7:00 AM–9:00 AM · Karthik Raman',
-    status: 'Upcoming',
-  },
-  {
-    id: '46',
-    day: '12',
-    month: 'DEC',
-    title: '#46 · Doubt-clearing & Q&A session',
-    meta: 'M5 · Sat 7:00 AM–9:00 AM · Karthik Raman',
-    status: 'Upcoming',
-  },
-];
+import EmptyState from '../common/EmptyState.jsx';
 
 export default function UpcomingSessions({
-  sessions = DEFAULT_SESSIONS,
+  sessions = [],
   onViewAllSessions,
 }) {
-  const rows = Array.isArray(sessions) && sessions.length > 0 ? sessions : DEFAULT_SESSIONS;
+  const rows = Array.isArray(sessions) ? sessions : [];
 
   return (
     <section
@@ -60,30 +26,40 @@ export default function UpcomingSessions({
         </button>
       </div>
 
-      <div className="space-y-3">
-        {rows.map((session) => (
-          <div
-            key={session.id}
-            className="rounded-[12px] bg-[#F8FAFC] border border-[#EDF2F5] px-3.5 py-3 flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[10px] bg-[#E8F2FF] text-[#1A6FE0] flex flex-col items-center justify-center shrink-0">
-                <span className="text-[14px] font-extrabold leading-none">{session.day}</span>
-                <span className="text-[10px] font-bold uppercase mt-0.5 leading-none">{session.month}</span>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-bold text-[#1B2124] truncate">
-                  {session.title}
+      {rows.length === 0 ? (
+        <div className="flex-1 grid place-items-center py-6">
+          <EmptyState
+            icon="calendar"
+            title="No upcoming sessions scheduled"
+            msg="Scheduled classroom sessions for your batch will appear here."
+          />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((session) => (
+            <div
+              key={session.id}
+              className="rounded-[12px] bg-[#F8FAFC] border border-[#EDF2F5] px-3.5 py-3 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-[10px] bg-[#E8F2FF] text-[#1A6FE0] flex flex-col items-center justify-center shrink-0">
+                  <span className="text-[14px] font-extrabold leading-none">{session.day}</span>
+                  <span className="text-[10px] font-bold uppercase mt-0.5 leading-none">{session.month}</span>
                 </div>
-                <div className="text-[12px] text-[#5C6B73] truncate mt-0.5">
-                  {session.meta}
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-[#1B2124] truncate">
+                    {session.title}
+                  </div>
+                  <div className="text-[12px] text-[#5C6B73] truncate mt-0.5">
+                    {session.meta}
+                  </div>
                 </div>
               </div>
+              <Badge tone="blue">{session.status || 'Upcoming'}</Badge>
             </div>
-            <Badge tone="blue">{session.status || 'Upcoming'}</Badge>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

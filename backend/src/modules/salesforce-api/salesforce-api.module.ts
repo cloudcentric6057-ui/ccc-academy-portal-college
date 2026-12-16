@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SalesforceApiService } from './salesforce-api.service';
 import { AdminSalesforceService } from './admin-salesforce.service';
+import { SalesforceVerificationService } from './salesforce-verification.service';
 import {
   SalesforceOverviewController,
   SalesforceObjectsController,
@@ -19,7 +20,7 @@ import { SalesforceOAuthModule } from '../salesforce-oauth/salesforce-oauth.modu
     SalesforceMetadataController,
     AdminSalesforceController,
   ],
-  providers: [SalesforceApiService, AdminSalesforceService],
-  exports: [SalesforceApiService, AdminSalesforceService],
+  providers: [SalesforceApiService, AdminSalesforceService, SalesforceVerificationService],
+  exports: [SalesforceApiService, AdminSalesforceService, SalesforceVerificationService],
 })
 export class SalesforceApiModule {}

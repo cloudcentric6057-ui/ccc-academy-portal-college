@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, UseGuards, Optional } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RoleCode } from '@prisma/client';
 import { SalesforceApiService } from './salesforce-api.service';
+import { SalesforceVerificationService } from './salesforce-verification.service';
 import { Roles, RequirePermissions, CurrentUser, AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { StudentSandboxParamGuard } from '../../common/guards/auth.guards';
 
@@ -11,7 +12,18 @@ import { StudentSandboxParamGuard } from '../../common/guards/auth.guards';
 @RequirePermissions('salesforce:explore')
 @UseGuards(StudentSandboxParamGuard)
 export class SalesforceOverviewController {
-  constructor(private readonly sfApi: SalesforceApiService) {}
+  constructor(
+    private readonly sfApi: SalesforceApiService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
+  ) {}
+
+  @Get('status')
+  getStatus(@CurrentUser() user: AuthenticatedContextUser) {
+    if (this.sfVerification && user.studentId) {
+      return this.sfVerification.resolveForStudent(user.studentId);
+    }
+    return { verified: false, status: 'NOT_CONNECTED', statusLabel: 'Not Connected' };
+  }
 
   @Get('overview')
   getOverview(@CurrentUser() user: AuthenticatedContextUser, @Query('refresh') refresh?: string) {

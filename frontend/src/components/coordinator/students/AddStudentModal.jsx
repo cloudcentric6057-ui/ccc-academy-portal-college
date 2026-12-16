@@ -8,6 +8,7 @@ export default function AddStudentModal({
   student = null,
   options = {},
   defaultBatchId = '',
+  service = coordinatorStudentService,
   onClose,
   onSaved,
 }) {
@@ -152,8 +153,8 @@ export default function AddStudentModal({
       };
 
       const saved = isEdit
-        ? await coordinatorStudentService.update(student.id, payload)
-        : await coordinatorStudentService.create(payload);
+        ? await service.update(student.id, payload)
+        : await service.create(payload);
 
       onSaved?.(saved, isEdit);
       onClose?.();

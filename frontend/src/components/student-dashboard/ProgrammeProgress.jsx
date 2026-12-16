@@ -1,11 +1,11 @@
 import React from 'react';
 
 export default function ProgrammeProgress({
-  percent = 62,
-  sessionsDone = 28,
-  remaining = 17,
+  percent = 0,
+  sessionsDone = 0,
+  remaining = 0,
   attendanceNote = '80%+ attendance required',
-  criteriaNote = '3 of 4 eligibility criteria met · issued after completion',
+  criteriaNote = 'Complete Sandbox verification and eligibility checks to unlock certificate',
   onOpenCertificate,
 }) {
   const size = 144;

@@ -1,9 +1,14 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { RecordStatus } from '@prisma/client';
+import { RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { StudentSessionsService } from '../dashboard/student-sessions.service';
 import { TrailheadProfileService } from '../trailhead/trailhead-profile.service';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  UNVERIFIED_STUDENT_NOTICE,
+} from '../salesforce-api/salesforce-verification.service';
 
 export interface EvaluatedRequirement {
   requirementId: string;
@@ -70,6 +75,7 @@ export class CertificatesEligibilityService {
     private readonly prisma: PrismaService,
     @Optional() private readonly sessionsService?: StudentSessionsService,
     @Optional() private readonly trailheadProfileService?: TrailheadProfileService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   async evaluateStudentEligibility(user: AuthenticatedContextUser) {
@@ -106,18 +112,48 @@ export class CertificatesEligibilityService {
     const sessionCompletionPct =
       totalSessions > 0 ? Math.min(100, Math.round((completedSessions / totalSessions) * 100)) : 0;
 
-    // 2. Gather Trailhead metrics dynamically from connected individual Trailhead account
+    // 2. Check Salesforce Sandbox verification status
+    let sfConnection: SalesforceConnectionStatusDto;
+    if (this.sfVerification && this.prisma.salesforceOAuthConnection) {
+      sfConnection = await this.sfVerification.resolveForStudent(student.id);
+    } else {
+      const isVer = student.verificationStatus === VerificationStatus.VERIFIED && Boolean(student.assignedSandboxId);
+      sfConnection = {
+        verified: isVer,
+        status: isVer ? 'VERIFIED' : 'PENDING_VERIFICATION',
+        statusLabel: isVer ? 'Verified' : 'Pending Verification',
+        message: isVer ? 'Salesforce Sandbox account is connected and verified.' : UNVERIFIED_STUDENT_NOTICE,
+        studentId: student.id,
+        orgId: student.assignedSandbox?.orgId || null,
+        orgName: student.assignedSandbox?.name || null,
+        salesforceUsername: student.salesforceUsername || null,
+        salesforceEmail: student.salesforceEmail || null,
+        salesforceUserId: student.salesforceUserId || null,
+        instanceUrl: null,
+        environmentType: null,
+        connectionStatus: isVer ? 'VERIFIED' : 'PENDING_VERIFICATION',
+        verificationStatus: student.verificationStatus || 'PENDING',
+        lastVerifiedAt: null,
+        lastSyncedAt: null,
+        tokenExpiresAt: null,
+        hasRefreshToken: false,
+        errorMessage: isVer ? null : UNVERIFIED_STUDENT_NOTICE,
+      };
+    }
+
+    // 3. Gather Trailhead metrics independently of Salesforce Sandbox verification
     const trailheadData = this.trailheadProfileService
       ? await this.trailheadProfileService.getFullProfile(user).catch(() => null)
       : null;
     const trailheadBadges = trailheadData?.profile?.totalBadges ?? null;
     const trailheadPoints = trailheadData?.profile?.totalPoints ?? null;
-    const trailheadRank = trailheadData?.rankProgress?.currentRank || trailheadData?.profile?.currentRank || null;
+    const trailheadRank =
+      trailheadData?.rankProgress?.currentRank || trailheadData?.profile?.currentRank || null;
     const trailheadTrails = trailheadData?.profile?.totalTrailsCompleted ?? null;
 
-    // 3. Gather Salesforce Sandbox sync/activity count cleanly from MetadataSyncHistory
+    // 4. Gather Salesforce Sandbox sync/activity count cleanly ONLY when Verified
     let sfRecordCount: number | null = null;
-    if (this.prisma.metadataSyncHistory?.findFirst && student.assignedSandboxId) {
+    if (sfConnection.verified && this.prisma.metadataSyncHistory?.findFirst && student.assignedSandboxId) {
       const latestSync = await this.prisma.metadataSyncHistory
         .findFirst({
           where: { salesforceOrgId: student.assignedSandboxId, status: 'SUCCESS' },
@@ -206,7 +242,10 @@ export class CertificatesEligibilityService {
       } else if (type === 'TRAILHEAD_BADGES') {
         currentVal = trailheadBadges;
         requiredLabel = `${minVal} badges`;
-        if (currentVal !== null) {
+        if (!sfConnection.verified) {
+          status = 'PENDING_VERIFICATION';
+          currentLabel = 'Verify Salesforce Sandbox first';
+        } else if (currentVal !== null) {
           currentLabel = `${currentVal} badges`;
           pct = Math.min(100, Math.round((currentVal / Math.max(1, minVal)) * 100));
           status = currentVal >= minVal ? 'MET' : 'IN_PROGRESS';
@@ -217,7 +256,10 @@ export class CertificatesEligibilityService {
       } else if (type === 'TRAILHEAD_POINTS') {
         currentVal = trailheadPoints;
         requiredLabel = `${minVal.toLocaleString()} pts`;
-        if (currentVal !== null) {
+        if (!sfConnection.verified) {
+          status = 'PENDING_VERIFICATION';
+          currentLabel = 'Verify Salesforce Sandbox first';
+        } else if (currentVal !== null) {
           currentLabel = `${currentVal.toLocaleString()} pts`;
           pct = Math.min(100, Math.round((currentVal / Math.max(1, minVal)) * 100));
           status = currentVal >= minVal ? 'MET' : 'IN_PROGRESS';
@@ -228,7 +270,10 @@ export class CertificatesEligibilityService {
       } else if (type === 'SALESFORCE_RECORDS') {
         currentVal = sfRecordCount;
         requiredLabel = `${minVal}+ ${req.unitLabel || 'records'}`;
-        if (currentVal !== null) {
+        if (!sfConnection.verified) {
+          status = 'PENDING_VERIFICATION';
+          currentLabel = 'Verify Salesforce Sandbox first';
+        } else if (currentVal !== null) {
           currentLabel = `${currentVal} synced`;
           pct = Math.min(100, Math.round((currentVal / Math.max(1, minVal)) * 100));
           status = currentVal >= minVal ? 'MET' : 'IN_PROGRESS';
@@ -303,7 +348,8 @@ export class CertificatesEligibilityService {
     const activePool = mandatoryReqs.length > 0 ? mandatoryReqs : evaluatedRequirements;
     const metCount = evaluatedRequirements.filter((r) => r.status === 'MET').length;
     const totalCount = evaluatedRequirements.length;
-    const allMandatoryMet = activePool.length > 0 && activePool.every((r) => r.status === 'MET');
+    const allMandatoryMet =
+      sfConnection.verified && activePool.length > 0 && activePool.every((r) => r.status === 'MET');
 
     const trailheadProgressPct =
       trailheadData?.rankProgress?.progressPct ??
@@ -340,17 +386,23 @@ export class CertificatesEligibilityService {
         remainingSessions: Math.max(0, totalSessions - completedSessions),
         completionPercentage: sessionCompletionPct,
       },
+      salesforceConnection: sfConnection,
       trailhead: {
-        connected: Boolean(trailheadData?.connected),
-        username: trailheadData?.profile?.trailblazerUsername || student.user?.trailblazerUsername || null,
+        connected: Boolean(sfConnection.verified && trailheadData?.connected),
+        locked: !sfConnection.verified,
+        username: sfConnection.verified
+          ? trailheadData?.profile?.trailblazerUsername || student.user?.trailblazerUsername || null
+          : null,
         points: trailheadPoints,
         badgesCount: trailheadBadges,
         trailsCompleted: trailheadTrails,
         currentRank: trailheadRank,
-        progressPct: trailheadProgressPct,
-        eligible: evaluatedRequirements
-          .filter((r) => r.requirementType.startsWith('TRAILHEAD'))
-          .every((r) => r.status === 'MET'),
+        progressPct: sfConnection.verified ? trailheadProgressPct : null,
+        eligible:
+          sfConnection.verified &&
+          evaluatedRequirements
+            .filter((r) => r.requirementType.startsWith('TRAILHEAD'))
+            .every((r) => r.status === 'MET'),
       },
       assessment: assessmentStats,
       eligibility: {

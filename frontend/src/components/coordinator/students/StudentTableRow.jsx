@@ -1,5 +1,6 @@
 import React from 'react';
 import { Eye, Lock, RefreshCw, SquarePen, Unlock } from 'lucide-react';
+import { VerificationBadge } from '../../common/Badge.jsx';
 
 const AVATAR_COLORS = [
   'bg-[#0D9488]',
@@ -103,19 +104,38 @@ export default function StudentTableRow({
         </div>
       </td>
 
-      {/* Salesforce Certified */}
+      {/* SF Verification Status */}
       <td className="py-3.5 px-3 whitespace-nowrap">
-        <StatusPill active={Boolean(student.salesforceCertified)} />
+        <VerificationBadge
+          status={
+            student.salesforceVerificationStatus ||
+            (student.salesforceVerified ? 'VERIFIED' : student.verificationStatus || 'PENDING_VERIFICATION')
+          }
+          label={student.salesforceVerificationLabel}
+        />
       </td>
 
-      {/* Trailhead pts */}
+      {/* Salesforce Certified */}
+      <td className="py-3.5 px-3 whitespace-nowrap">
+        {student.salesforceVerified === false || student.salesforceCertified === null ? (
+          <span className="text-[12px] font-medium text-[#8C9BA5]">--</span>
+        ) : (
+          <StatusPill active={Boolean(student.salesforceCertified)} />
+        )}
+      </td>
+
+      {/* Trailhead pts (independent of Salesforce Sandbox verification) */}
       <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-        {Number(student.trailheadPoints || 0).toLocaleString()}
+        {student.trailheadPoints !== null && student.trailheadPoints !== undefined
+          ? Number(student.trailheadPoints).toLocaleString()
+          : '--'}
       </td>
 
       {/* Sandbox logins (30d) */}
       <td className="py-3.5 px-3 text-right whitespace-nowrap text-[13px] font-medium text-[#1B2124] tabular-nums">
-        {Number(student.sandboxLogins30d || 0)}
+        {student.salesforceVerified === false || student.sandboxLogins30d === null || student.sandboxLogins30d === undefined
+          ? '--'
+          : Number(student.sandboxLogins30d)}
       </td>
 
       {/* Attendance */}
@@ -125,7 +145,9 @@ export default function StudentTableRow({
 
       {/* Last Sandbox login */}
       <td className="py-3.5 px-3 whitespace-nowrap text-[12.5px] text-[#4D595E]">
-        {student.lastSandboxLoginRelative || 'Never'}
+        {student.salesforceVerified === false
+          ? student.lastSandboxLoginRelative || 'Not Available'
+          : student.lastSandboxLoginRelative || 'Never'}
       </td>
 
       {/* Certificate Downloaded */}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
+import { VerificationBadge } from '../../../common/Badge.jsx';
 
 export default function StudentProfileHeader({
   student,
@@ -54,21 +55,13 @@ export default function StudentProfileHeader({
                 {isActive ? 'Active' : 'Inactive'}
               </span>
 
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
-                  isSynced
-                    ? 'bg-[#E7F8F0] text-[#059669]'
-                    : 'bg-[#EEF2F5] text-[#5C6B73]'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isSynced ? 'bg-[#10B981]' : 'bg-[#8C9BA5]'
-                  }`}
-                  aria-hidden="true"
-                />
-                {isSynced ? 'Synced' : 'Not synced'}
-              </span>
+              <VerificationBadge
+                status={
+                  student.salesforceVerificationStatus ||
+                  (student.salesforceVerified ? 'VERIFIED' : isSynced ? 'VERIFIED' : student.verificationStatus || 'PENDING_VERIFICATION')
+                }
+                label={student.salesforceVerificationLabel}
+              />
             </div>
 
             <div className="text-[12.5px] text-[#5C6B73] mt-1 flex flex-wrap items-center gap-1.5">

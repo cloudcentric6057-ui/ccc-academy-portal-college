@@ -3,6 +3,7 @@ import StudentActionButtons from './StudentActionButtons.jsx';
 
 export default function StudentsHeader({
   collegeName = 'Your College',
+  subtitle,
   syncing = false,
   onSyncSalesforce,
   onOpenImport,
@@ -19,7 +20,7 @@ export default function StudentsHeader({
           Students
         </h1>
         <p className="text-[13px] text-[#5C6B73] mt-1">
-          Students of {collegeName} — managed through Salesforce
+          {subtitle || `Students of ${collegeName} — managed through Salesforce`}
         </p>
       </div>
 

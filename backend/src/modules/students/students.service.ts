@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import {
   InvitationStatus,
@@ -19,6 +20,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { throwDuplicateFieldError, throwFieldError } from '../../common/validation/field-validators';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+} from '../salesforce-api/salesforce-verification.service';
 
 export interface CreateStudentInput {
   studentId: string;
@@ -44,6 +49,7 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   async list(query: {
@@ -95,13 +101,53 @@ export class StudentsService {
           course: { select: { id: true, name: true, code: true } },
           batch: { select: { id: true, name: true, code: true } },
           trainer: { select: { id: true, fullName: true, trainerId: true } },
-          assignedSandbox: { select: { id: true, name: true, orgId: true, instanceUrl: true, status: true } },
+          user: { select: { trailblazerUsername: true } },
+          trailheadProfile: {
+            select: {
+              trailblazerUsername: true,
+              profileUrl: true,
+              currentRank: true,
+              totalPoints: true,
+              totalBadges: true,
+              totalSuperbadges: true,
+              totalTrailsCompleted: true,
+              certificationCount: true,
+              lastSyncedAt: true,
+            },
+          },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
         },
       }),
       this.prisma.student.count({ where }),
     ]);
 
-    return { items, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
+    const verMap =
+      this.sfVerification && items.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(items)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
+    const enrichedItems = items.map((s: any) => {
+      const ev = verMap.get(s.id) || null;
+      return {
+        ...s,
+        salesforceConnection: ev,
+        salesforceVerificationStatus: ev?.status || s.verificationStatus,
+        salesforceVerificationLabel: ev?.statusLabel || s.verificationStatus,
+        salesforceVerified: ev ? ev.verified : s.verificationStatus === VerificationStatus.VERIFIED,
+      };
+    });
+
+    return { items: enrichedItems, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
   }
 
   async findOne(id: string) {
@@ -112,6 +158,22 @@ export class StudentsService {
         course: true,
         batch: true,
         trainer: true,
+        user: { select: { trailblazerUsername: true } },
+        trailheadProfile: {
+          select: {
+            trailblazerUsername: true,
+            profileUrl: true,
+            profileImageUrl: true,
+            currentRank: true,
+            agentblazerStatus: true,
+            totalPoints: true,
+            totalBadges: true,
+            totalSuperbadges: true,
+            totalTrailsCompleted: true,
+            certificationCount: true,
+            lastSyncedAt: true,
+          },
+        },
         assignedSandbox: {
           include: {
             configuration: {
@@ -135,7 +197,16 @@ export class StudentsService {
       },
     });
     if (!student) throw new NotFoundException('Student not found.');
-    return student;
+    const salesforceConnection = this.sfVerification
+      ? await this.sfVerification.resolveForStudent(student.id).catch(() => null)
+      : null;
+    return {
+      ...student,
+      salesforceConnection,
+      salesforceVerified: salesforceConnection
+        ? salesforceConnection.verified
+        : student.verificationStatus === VerificationStatus.VERIFIED,
+    };
   }
 
   async create(

@@ -44,6 +44,13 @@ export const collegesService = {
   update: (id, data) => unwrap(api.put(`/colleges/${id}`, data)),
   toggleStatus: (id, status) => unwrap(api.patch(`/colleges/${id}/status`, { status })),
   remove: (id) => unwrap(api.delete(`/colleges/${id}`)),
+  exportCsvBlob: async (params = {}) => {
+    const res = await api.get('/colleges/export-csv', {
+      params,
+      responseType: 'blob',
+    });
+    return res.data;
+  },
 };
 
 export const coursesService = {
@@ -129,6 +136,7 @@ export const assignmentsService = {
 };
 
 export const salesforceService = {
+  status: () => unwrap(api.get('/salesforce/status')),
   overview: (refresh = false) => unwrap(api.get('/salesforce/overview', { params: refresh ? { refresh: 'true' } : {} })),
   sync: () => unwrap(api.post('/salesforce/sync')),
   listObjects: (params) => unwrap(api.get('/salesforce/objects', { params })),

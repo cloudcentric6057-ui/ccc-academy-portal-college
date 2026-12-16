@@ -3,11 +3,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { LoginStatus, RecordStatus, VerificationStatus } from '@prisma/client';
+import { LoginStatus, RecordStatus, RoleCode, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  UNVERIFIED_STUDENT_NOTICE,
+} from '../salesforce-api/salesforce-verification.service';
+import { SalesforceApiService } from '../salesforce-api/salesforce-api.service';
 import { fetchPublicTrailheadProfile } from '../trailhead/trailhead-public.client';
 import { persistTrailheadSyncPayload } from '../trailhead/trailhead-persistence.helper';
 
@@ -138,7 +145,66 @@ export class CoordinatorStudentDetailsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
+    @Optional() private readonly sfApi?: SalesforceApiService,
   ) {}
+
+  private async resolveStudentSfVerification(student: any): Promise<SalesforceConnectionStatusDto> {
+    if (this.sfVerification && this.prisma.salesforceOAuthConnection) {
+      return this.sfVerification.resolveForStudent(student.id).catch(() =>
+        this.fallbackSfStatus(student),
+      );
+    }
+    return this.fallbackSfStatus(student);
+  }
+
+  private fallbackSfStatus(student: any): SalesforceConnectionStatusDto {
+    const raw = String(student?.verificationStatus || 'PENDING').toUpperCase();
+    const verified = raw === VerificationStatus.VERIFIED && Boolean(student?.assignedSandboxId);
+    const status = !student?.assignedSandboxId
+      ? 'NOT_CONNECTED'
+      : verified
+        ? 'VERIFIED'
+        : raw === 'REVOKED'
+          ? 'REVOKED'
+          : raw === 'MISMATCH' || raw === 'FAILED'
+            ? 'VERIFICATION_FAILED'
+            : raw === 'EXPIRED'
+              ? 'CONNECTION_EXPIRED'
+              : 'PENDING_VERIFICATION';
+    return {
+      verified,
+      status,
+      statusLabel:
+        status === 'VERIFIED'
+          ? 'Verified'
+          : status === 'REVOKED'
+            ? 'Revoked'
+            : status === 'VERIFICATION_FAILED'
+              ? 'Verification Failed'
+              : status === 'CONNECTION_EXPIRED'
+                ? 'Connection Expired'
+                : status === 'NOT_CONNECTED'
+                  ? 'Not Connected'
+                  : 'Pending Verification',
+      message: verified ? 'Salesforce Sandbox account is connected and verified.' : UNVERIFIED_STUDENT_NOTICE,
+      studentId: student?.id || null,
+      orgId: student?.assignedSandbox?.orgId || student?.salesforceOrganizationId || null,
+      orgName: student?.assignedSandbox?.name || student?.salesforceSandboxName || null,
+      salesforceUsername: student?.salesforceUsername || null,
+      salesforceEmail: student?.salesforceEmail || null,
+      salesforceUserId: student?.salesforceUserId || null,
+      instanceUrl: student?.assignedSandbox?.instanceUrl || null,
+      environmentType: student?.assignedSandbox?.sandboxType || null,
+      connectionStatus: status,
+      verificationStatus: raw,
+      lastVerifiedAt: null,
+      lastSyncedAt: null,
+      tokenExpiresAt: null,
+      hasRefreshToken: false,
+      errorMessage: verified ? null : UNVERIFIED_STUDENT_NOTICE,
+    };
+  }
 
   private assertCoordinatorCollege(user: AuthenticatedContextUser): string {
     if (!user?.collegeId) {
@@ -148,10 +214,12 @@ export class CoordinatorStudentDetailsService {
   }
 
   private async loadStudentScoped(user: AuthenticatedContextUser, studentId: string) {
-    const collegeId = this.assertCoordinatorCollege(user);
+    const isGlobalAdmin =
+      user?.roleCode === RoleCode.SUPER_ADMIN || user?.roleCode === RoleCode.ADMIN;
+    const collegeId = isGlobalAdmin ? undefined : this.assertCoordinatorCollege(user);
 
     const student = await this.prisma.student.findFirst({
-      where: { id: studentId, collegeId, deletedAt: null },
+      where: { id: studentId, ...(collegeId ? { collegeId } : {}), deletedAt: null },
       include: {
         user: { select: { id: true, email: true, trailblazerUsername: true, isActive: true } },
         college: { select: { id: true, name: true, code: true, status: true } },
@@ -173,6 +241,7 @@ export class CoordinatorStudentDetailsService {
             name: true,
             orgId: true,
             instanceUrl: true,
+            orgKind: true,
             sandboxType: true,
             status: true,
             configuration: { select: { apiVersion: true, lastTestStatus: true, lastTestedAt: true } },
@@ -301,7 +370,31 @@ export class CoordinatorStudentDetailsService {
     };
   }
 
-  private async resolveSalesforceRecordsInternal(student: any) {
+  private async resolveSalesforceRecordsInternal(student: any, sfConn?: SalesforceConnectionStatusDto) {
+    const verification = sfConn || (await this.resolveStudentSfVerification(student));
+    if (!verification.verified) {
+      return {
+        connected: false,
+        verified: false,
+        verificationStatus: verification.status,
+        verificationLabel: verification.statusLabel,
+        verificationMessage: verification.message,
+        practiceOrg: {
+          sandboxId: student.assignedSandbox?.id || null,
+          orgName: student.assignedSandbox?.name || student.salesforceSandboxName || 'Not assigned',
+          orgId: student.assignedSandbox?.orgId || student.salesforceOrganizationId || '—',
+          instanceUrl: student.assignedSandbox?.instanceUrl || null,
+          salesforceUsername: student.salesforceUsername || '—',
+          salesforceUserId: student.salesforceUserId || '—',
+          status: verification.status,
+        },
+        lastSyncedAt: null,
+        items: [],
+        totalRecords: null as number | null,
+        leadsCount: null as number | null,
+      };
+    }
+
     const orgId = student.assignedSandboxId;
     const settingsMap = await this.readSettingsMap([`student_sf_records:${student.id}`]);
     const customCounts = settingsMap.get(`student_sf_records:${student.id}`) || {};
@@ -381,7 +474,10 @@ export class CoordinatorStudentDetailsService {
       latestCacheTime || latestSync?.completedAt || latestSync?.startedAt || null;
 
     return {
-      connected: Boolean(student.assignedSandboxId && (latestSync || cacheRows.length > 0 || student.verificationStatus === 'VERIFIED')),
+      connected: Boolean(student.assignedSandboxId && (latestSync || cacheRows.length > 0 || verification.verified)),
+      verified: true,
+      verificationStatus: verification.status,
+      verificationLabel: verification.statusLabel,
       practiceOrg: {
         sandboxId: student.assignedSandbox?.id || null,
         orgName: student.assignedSandbox?.name || student.salesforceSandboxName || 'Not assigned',
@@ -402,7 +498,8 @@ export class CoordinatorStudentDetailsService {
     const now = new Date();
     const student = await this.loadStudentScoped(user, studentId);
 
-    const [settingsMap, downloadAudit, latestSync] = await Promise.all([
+    const [sfConnection, settingsMap, downloadAudit, latestSync] = await Promise.all([
+      this.resolveStudentSfVerification(student),
       this.readSettingsMap([
         `student_certification_override:${student.id}`,
         `student_certificate_download_override:${student.id}`,
@@ -428,9 +525,10 @@ export class CoordinatorStudentDetailsService {
     const certOverride = settingsMap.get(`student_certification_override:${student.id}`) || null;
     const dlOverride = settingsMap.get(`student_certificate_download_override:${student.id}`) || null;
 
-    const sfCertList = student.trailheadCertifications || [];
+    const sfCertList = sfConnection.verified ? student.trailheadCertifications || [] : [];
     const verifiedViaSalesforce =
-      sfCertList.length > 0 || (student.trailheadProfile?.certificationCount ?? 0) > 0;
+      sfConnection.verified &&
+      (sfCertList.length > 0 || (student.trailheadProfile?.certificationCount ?? 0) > 0);
     const salesforceCertified = verifiedViaSalesforce
       ? true
       : typeof certOverride?.certified === 'boolean'
@@ -445,12 +543,7 @@ export class CoordinatorStudentDetailsService {
     const trailblazerUsername =
       student.trailheadProfile?.trailblazerUsername || student.user?.trailblazerUsername || '';
 
-    const salesforceSynced = Boolean(
-      student.verificationStatus === VerificationStatus.VERIFIED ||
-        student.salesforceUserId ||
-        latestSync ||
-        student.trailheadProfile?.lastSyncedAt,
-    );
+    const salesforceSynced = sfConnection.verified;
 
     const programmeName =
       student.course?.code || student.course?.name || student.batch?.course?.code || student.batch?.course?.name || 'B.Tech';
@@ -465,6 +558,10 @@ export class CoordinatorStudentDetailsService {
         mobileNumber: student.mobileNumber,
         status: student.status,
         verificationStatus: student.verificationStatus,
+        salesforceVerified: sfConnection.verified,
+        salesforceVerificationStatus: sfConnection.status,
+        salesforceVerificationLabel: sfConnection.statusLabel,
+        salesforceConnection: sfConnection,
         salesforceSynced,
         lastSyncedAt:
           student.trailheadProfile?.lastSyncedAt ||
@@ -515,6 +612,7 @@ export class CoordinatorStudentDetailsService {
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
     const student = await this.loadStudentScoped(user, studentId);
+    const sfConnection = await this.resolveStudentSfVerification(student);
 
     const [settingsMap, loginsAll, sfRecords] = await Promise.all([
       this.readSettingsMap([
@@ -522,7 +620,7 @@ export class CoordinatorStudentDetailsService {
         `student_attendance:${student.id}`,
         `student_quizzes:${student.id}`,
       ]),
-      this.prisma.loginHistory?.findMany
+      sfConnection.verified && this.prisma.loginHistory?.findMany
         ? this.prisma.loginHistory
             .findMany({
               where: { studentId: student.id, status: LoginStatus.SUCCESS },
@@ -531,11 +629,15 @@ export class CoordinatorStudentDetailsService {
             })
             .catch(() => [] as Array<{ createdAt: Date | string }>)
         : Promise.resolve([] as Array<{ createdAt: Date | string }>),
-      this.resolveSalesforceRecordsInternal(student),
+      this.resolveSalesforceRecordsInternal(student, sfConnection),
     ]);
 
-    const logins30d = loginsAll.filter((l) => new Date(l.createdAt) >= thirtyDaysAgo).length;
-    const lastLoginAt = loginsAll[0]?.createdAt || student.lastSuccessfulLoginAt || null;
+    const logins30d = sfConnection.verified
+      ? loginsAll.filter((l) => new Date(l.createdAt) >= thirtyDaysAgo).length
+      : null;
+    const lastLoginAt = sfConnection.verified
+      ? loginsAll[0]?.createdAt || student.lastSuccessfulLoginAt || null
+      : null;
 
     const attendance = this.buildAttendanceDataset(student, settingsMap);
     const quizData = settingsMap.get(`student_quizzes:${student.id}`);
@@ -558,41 +660,48 @@ export class CoordinatorStudentDetailsService {
           : 0;
 
     return {
+      salesforceVerified: sfConnection.verified,
+      salesforceVerificationStatus: sfConnection.status,
+      salesforceVerificationLabel: sfConnection.statusLabel,
       trailheadPoints: student.trailheadProfile?.totalPoints ?? 0,
       trailheadRank: student.trailheadProfile?.currentRank || 'Scout',
       totalBadges: student.trailheadProfile?.totalBadges ?? 0,
       totalTrailsCompleted: student.trailheadProfile?.totalTrailsCompleted ?? 0,
       totalSuperbadges: student.trailheadProfile?.totalSuperbadges ?? 0,
       sandboxLogins30d: logins30d,
-      sandboxLoginsTotal: loginsAll.length,
+      sandboxLoginsTotal: sfConnection.verified ? loginsAll.length : null,
       lastSandboxLoginAt: lastLoginAt ? new Date(lastLoginAt).toISOString() : null,
-      lastSandboxLoginRelative: formatRelativeTime(lastLoginAt, now),
+      lastSandboxLoginRelative: sfConnection.verified
+        ? formatRelativeTime(lastLoginAt, now)
+        : sfConnection.statusLabel,
       attendancePct: attendance.summary.attendancePct,
       presentCount: attendance.summary.presentCount,
       lateCount: attendance.summary.lateCount,
       absentCount: attendance.summary.absentCount,
       avgQuizScorePct,
       assessedModulesCount,
-      salesforceRecordsTotal: sfRecords.totalRecords,
-      leadsCount: sfRecords.leadsCount,
+      salesforceRecordsTotal: sfConnection.verified ? sfRecords.totalRecords : null,
+      leadsCount: sfConnection.verified ? sfRecords.leadsCount : null,
     };
   }
 
   async getTrailhead(user: AuthenticatedContextUser, studentId: string) {
     const student = await this.loadStudentScoped(user, studentId);
+    const sfConnection = await this.resolveStudentSfVerification(student);
     const profile = student.trailheadProfile;
     const slug = profile?.trailblazerUsername || student.user?.trailblazerUsername || '';
 
     return {
       connected: Boolean(slug),
+      verified: sfConnection.verified,
       trailblazerUsername: slug || null,
       profileUrl: slug ? `https://www.salesforce.com/trailblazer/${slug}` : null,
       currentRank: profile?.currentRank || null,
       agentblazerStatus: profile?.agentblazerStatus || null,
-      totalPoints: profile?.totalPoints ?? 0,
-      totalBadges: profile?.totalBadges ?? 0,
-      totalSuperbadges: profile?.totalSuperbadges ?? 0,
-      totalTrailsCompleted: profile?.totalTrailsCompleted ?? 0,
+      totalPoints: profile?.totalPoints ?? null,
+      totalBadges: profile?.totalBadges ?? null,
+      totalSuperbadges: profile?.totalSuperbadges ?? null,
+      totalTrailsCompleted: profile?.totalTrailsCompleted ?? null,
       certificationCount: Math.max(
         student.trailheadCertifications?.length ?? 0,
         profile?.certificationCount ?? 0,
@@ -608,7 +717,20 @@ export class CoordinatorStudentDetailsService {
   async getSandboxActivity(user: AuthenticatedContextUser, studentId: string) {
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
-    await this.loadStudentScoped(user, studentId);
+    const student = await this.loadStudentScoped(user, studentId);
+    const sfConnection = await this.resolveStudentSfVerification(student);
+    if (!sfConnection.verified) {
+      return {
+        verified: false,
+        verificationStatus: sfConnection.status,
+        verificationLabel: sfConnection.statusLabel,
+        verificationMessage: sfConnection.message,
+        totalAllTime: 0,
+        totalLast30Days: 0,
+        lastLoginAt: null,
+        dailySeries: [],
+      };
+    }
 
     const logins = this.prisma.loginHistory?.findMany
       ? await this.prisma.loginHistory
@@ -762,14 +884,19 @@ export class CoordinatorStudentDetailsService {
   ) {
     const now = new Date();
     const student = await this.loadStudentScoped(user, studentId);
+    const sfConnection = await this.resolveStudentSfVerification(student);
     const orgId = student.assignedSandboxId;
 
-    if (!orgId) {
+    if (!sfConnection.verified || !orgId) {
       return {
         connected: false,
+        verified: false,
+        verificationStatus: sfConnection.status,
+        verificationLabel: sfConnection.statusLabel,
+        verificationMessage: sfConnection.message,
         lastSyncedAt: null,
-        lastSyncedRelative: 'Never synced',
-        categories: METADATA_CATEGORY_DEFS.map((c) => ({ ...c, count: 0 })),
+        lastSyncedRelative: sfConnection.statusLabel,
+        categories: [],
         moduleDetail: null,
       };
     }
@@ -799,9 +926,11 @@ export class CoordinatorStudentDetailsService {
     }
 
     const categories = METADATA_CATEGORY_DEFS.map((def) => {
+      const lookupKey = def.moduleKey === 'objects:all' ? 'sobjects' : def.moduleKey;
+      const cacheEntry = cacheMap.get(def.moduleKey) || cacheMap.get(lookupKey);
       let count = latestSync ? Number((latestSync as any)[def.countKey] ?? 0) : 0;
-      if (!latestSync && cacheMap.has(def.moduleKey)) {
-        count = cacheMap.get(def.moduleKey).recordCount || 0;
+      if ((!latestSync || count === 0) && cacheEntry) {
+        count = cacheEntry.recordCount || 0;
       }
       return { ...def, count };
     });
@@ -811,19 +940,85 @@ export class CoordinatorStudentDetailsService {
 
     if (requestedModuleKey) {
       const cat = categories.find((c) => c.moduleKey === requestedModuleKey);
-      const cached = cacheMap.get(requestedModuleKey);
-      const records =
-        cached?.payloadJson?.records ||
-        cached?.payloadJson?.sobjects ||
-        cached?.payloadJson?.fields ||
-        [];
+      const cached =
+        cacheMap.get(requestedModuleKey) ||
+        (requestedModuleKey === 'objects:all' ? cacheMap.get('sobjects') : undefined);
+
+      let records: any[] = [];
+      if (requestedModuleKey === 'custom-fields') {
+        for (const c of caches) {
+          if (c.moduleKey.startsWith('describe:')) {
+            const objName = c.moduleKey.replace(/^describe:/, '');
+            const fieldsArr = c.payloadJson?.fields || [];
+            for (const f of fieldsArr) {
+              records.push({
+                label: f.label || f.name,
+                name: f.name,
+                ApiName: `${objName}.${f.name}`,
+                type: f.type,
+                objectName: objName,
+              });
+            }
+          }
+        }
+        if (records.length === 0 && cached) {
+          records = cached.payloadJson?.fields || cached.payloadJson?.records || [];
+        }
+      } else {
+        records =
+          cached?.payloadJson?.records ||
+          cached?.payloadJson?.objects ||
+          cached?.payloadJson?.sobjects ||
+          cached?.payloadJson?.fields ||
+          [];
+      }
+
+      if (records.length === 0 && this.sfApi && sfConnection.verified && student.userId) {
+        const studentActor = {
+          userId: student.userId,
+          studentId: student.id,
+          roleCode: 'STUDENT',
+        } as AuthenticatedContextUser;
+        try {
+          if (requestedModuleKey === 'objects:all') {
+            const objRes = await this.sfApi.listObjects(studentActor, undefined, 'all', {});
+            records = objRes?.objects || [];
+          } else if (requestedModuleKey === 'apex-classes') {
+            records = (await this.sfApi.getApexClasses(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'apex-triggers') {
+            records = (await this.sfApi.getApexTriggers(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'validation-rules') {
+            records = (await this.sfApi.getValidationRules(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'flows') {
+            records = (await this.sfApi.getFlows(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'record-types') {
+            records = (await this.sfApi.getRecordTypes(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'profiles') {
+            records = (await this.sfApi.getProfiles(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'permission-sets') {
+            records = (await this.sfApi.getPermissionSets(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'custom-tabs') {
+            records = (await this.sfApi.getCustomTabs(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'aura') {
+            records = (await this.sfApi.getAuraComponents(studentActor))?.records || [];
+          } else if (requestedModuleKey === 'lwc') {
+            records = (await this.sfApi.getLwcComponents(studentActor))?.records || [];
+          }
+        } catch (err: any) {
+          this.logger.warn(
+            `Coordinator metadata live fallback failed for student ${student.id} module ${requestedModuleKey}: ${err?.message || err}`,
+          );
+        }
+      }
+
+      const normalizedRecords = Array.isArray(records) ? records.slice(0, 2500) : [];
       moduleDetail = {
         moduleKey: requestedModuleKey,
         title: cat?.name || requestedModuleKey,
         description: cat?.description || '',
-        count: cat?.count ?? records.length,
+        count: cat?.count || normalizedRecords.length,
         syncedAt: cached?.syncedAt ? new Date(cached.syncedAt).toISOString() : syncedAt,
-        records: Array.isArray(records) ? records.slice(0, 100) : [],
+        records: normalizedRecords,
       };
     }
 
@@ -904,6 +1099,18 @@ export class CoordinatorStudentDetailsService {
       }
     }
 
+    const sfConn = await this.resolveStudentSfVerification(student);
+    if (sfConn.verified && this.sfApi && student.userId) {
+      await this.sfApi
+        .getSandboxMetadataOverview(
+          { userId: student.userId, studentId: student.id, roleCode: 'STUDENT' } as AuthenticatedContextUser,
+          true,
+          undefined,
+          { triggerMode: 'COORDINATOR_SYNC' },
+        )
+        .catch(() => null);
+    }
+
     const latestSandboxSync =
       student.assignedSandboxId && this.prisma.metadataSyncHistory?.findFirst
         ? await this.prisma.metadataSyncHistory
@@ -966,7 +1173,11 @@ export class CoordinatorStudentDetailsService {
     const payload = {
       certified: Boolean(certified),
       updatedByUserId: user.userId,
-      updatedByName: coordinator?.fullName || 'College Coordinator',
+      updatedByName:
+        coordinator?.fullName ||
+        (user?.roleCode === RoleCode.SUPER_ADMIN || user?.roleCode === RoleCode.ADMIN
+          ? 'Programme Administrator'
+          : 'College Coordinator'),
       updatedAt: nowIso,
     };
 
@@ -1011,7 +1222,11 @@ export class CoordinatorStudentDetailsService {
     const payload = {
       downloaded: Boolean(downloaded),
       updatedByUserId: user.userId,
-      updatedByName: coordinator?.fullName || 'College Coordinator',
+      updatedByName:
+        coordinator?.fullName ||
+        (user?.roleCode === RoleCode.SUPER_ADMIN || user?.roleCode === RoleCode.ADMIN
+          ? 'Programme Administrator'
+          : 'College Coordinator'),
       updatedAt: nowIso,
     };
 

@@ -2,15 +2,11 @@ import React from 'react';
 import { Award } from 'lucide-react';
 
 export default function StudentWelcomeBanner({
-  firstName = 'Aarav',
-  sessionsCompleted = 28,
-  totalSessions = 45,
-  batchCode = 'SRM-CHN-B1',
-  nextSession = {
-    title: 'Connecting & shaping data',
-    schedule: 'Wed, 9 Dec · 7:00 AM–9:00 AM',
-    trainer: 'Karthik Raman',
-  },
+  firstName = 'Student',
+  sessionsCompleted = 0,
+  totalSessions = 0,
+  batchCode = 'your batch',
+  nextSession = null,
   onViewSessions,
   onOpenCertificate,
 }) {
@@ -58,13 +54,21 @@ export default function StudentWelcomeBanner({
 
         <div className="bg-white/14 border border-white/22 backdrop-blur-[6px] rounded-[14px] px-5 py-4 min-w-[250px] lg:min-w-[285px] shrink-0">
           <div className="text-[11.5px] font-medium text-white/80">Next session</div>
-          <div className="text-[15.5px] font-extrabold text-white mt-0.5 leading-[1.3]">
-            {nextSession.title}
-          </div>
-          <div className="text-[12px] text-white/90 mt-1.5 font-medium">{nextSession.schedule}</div>
-          <div className="text-[12px] text-white/90 mt-0.5 font-medium">
-            Trainer · {nextSession.trainer}
-          </div>
+          {nextSession ? (
+            <>
+              <div className="text-[15.5px] font-extrabold text-white mt-0.5 leading-[1.3]">
+                {nextSession.title}
+              </div>
+              <div className="text-[12px] text-white/90 mt-1.5 font-medium">{nextSession.schedule}</div>
+              <div className="text-[12px] text-white/90 mt-0.5 font-medium">
+                Trainer · {nextSession.trainer}
+              </div>
+            </>
+          ) : (
+            <div className="text-[13.5px] font-semibold text-white/90 mt-1 leading-[1.35]">
+              No upcoming session scheduled
+            </div>
+          )}
         </div>
       </div>
     </section>

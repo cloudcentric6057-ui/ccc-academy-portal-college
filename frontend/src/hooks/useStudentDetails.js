@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { studentDetailsService } from '../services/studentDetailsService.js';
 
-export function useStudentDetails(studentId) {
+export function useStudentDetails(studentId, service = studentDetailsService) {
   const [profile, setProfile] = useState(null);
   const [statistics, setStatistics] = useState(null);
   const [trailhead, setTrailhead] = useState(null);
@@ -36,14 +36,14 @@ export function useStudentDetails(studentId) {
         metaRes,
         attRes,
       ] = await Promise.all([
-        studentDetailsService.getProfile(studentId),
-        studentDetailsService.getStatistics(studentId),
-        studentDetailsService.getTrailhead(studentId),
-        studentDetailsService.getSandboxActivity(studentId),
-        studentDetailsService.getTrailheadTrend(studentId),
-        studentDetailsService.getSalesforceRecords(studentId),
-        studentDetailsService.getSalesforceMetadata(studentId),
-        studentDetailsService.getAttendance(studentId, 8),
+        service.getProfile(studentId),
+        service.getStatistics(studentId),
+        service.getTrailhead(studentId),
+        service.getSandboxActivity(studentId),
+        service.getTrailheadTrend(studentId),
+        service.getSalesforceRecords(studentId),
+        service.getSalesforceMetadata(studentId),
+        service.getAttendance(studentId, 8),
       ]);
 
       setProfile(profRes);
@@ -66,7 +66,7 @@ export function useStudentDetails(studentId) {
     } finally {
       setLoading(false);
     }
-  }, [studentId]);
+  }, [studentId, service]);
 
   useEffect(() => {
     loadAll();
@@ -76,20 +76,20 @@ export function useStudentDetails(studentId) {
     if (!studentId || syncing) return null;
     setSyncing(true);
     try {
-      const res = await studentDetailsService.syncSalesforce(studentId);
+      const res = await service.syncSalesforce(studentId);
       await loadAll();
       return res;
     } finally {
       setSyncing(false);
     }
-  }, [studentId, syncing, loadAll]);
+  }, [studentId, syncing, loadAll, service]);
 
   const updateCertification = useCallback(
     async (certified) => {
       if (!studentId || updatingCert) return null;
       setUpdatingCert(true);
       try {
-        const override = await studentDetailsService.updateCertification(
+        const override = await service.updateCertification(
           studentId,
           certified,
         );
@@ -112,7 +112,7 @@ export function useStudentDetails(studentId) {
         setUpdatingCert(false);
       }
     },
-    [studentId, updatingCert],
+    [studentId, updatingCert, service],
   );
 
   const updateCertificateStatus = useCallback(
@@ -120,7 +120,7 @@ export function useStudentDetails(studentId) {
       if (!studentId || updatingCertDownload) return null;
       setUpdatingCertDownload(true);
       try {
-        const override = await studentDetailsService.updateCertificateStatus(
+        const override = await service.updateCertificateStatus(
           studentId,
           downloaded,
         );
@@ -141,7 +141,7 @@ export function useStudentDetails(studentId) {
         setUpdatingCertDownload(false);
       }
     },
-    [studentId, updatingCertDownload],
+    [studentId, updatingCertDownload, service],
   );
 
   const loadAllAttendance = useCallback(
@@ -149,7 +149,7 @@ export function useStudentDetails(studentId) {
       if (!studentId) return;
       setLoadingAllAttendance(true);
       try {
-        const res = await studentDetailsService.getAttendance(
+        const res = await service.getAttendance(
           studentId,
           showAll ? 'all' : 8,
         );
@@ -158,19 +158,19 @@ export function useStudentDetails(studentId) {
         setLoadingAllAttendance(false);
       }
     },
-    [studentId],
+    [studentId, service],
   );
 
   const loadMetadataDetail = useCallback(
     async (moduleKey) => {
       if (!studentId || !moduleKey) return null;
-      const res = await studentDetailsService.getSalesforceMetadata(
+      const res = await service.getSalesforceMetadata(
         studentId,
         moduleKey,
       );
       return res?.moduleDetail || null;
     },
-    [studentId],
+    [studentId, service],
   );
 
   return {

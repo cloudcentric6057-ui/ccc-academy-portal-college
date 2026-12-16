@@ -19,6 +19,10 @@ import {
   escapeSoqlLiteral,
 } from '../src/modules/salesforce-api/salesforce-api.service';
 import { AdminSalesforceService } from '../src/modules/salesforce-api/admin-salesforce.service';
+import {
+  SalesforceVerificationService,
+  UNVERIFIED_STUDENT_NOTICE,
+} from '../src/modules/salesforce-api/salesforce-verification.service';
 import { SandboxesService } from '../src/modules/sandboxes/sandboxes.service';
 import { StudentsService } from '../src/modules/students/students.service';
 import { CollegesService } from '../src/modules/colleges/colleges.service';
@@ -32,7 +36,10 @@ import { CoordinatorStudentsService } from '../src/modules/students/coordinator-
 import { CoordinatorStudentDetailsService } from '../src/modules/students/coordinator-student-details.service';
 import { CoordinatorSessionsService } from '../src/modules/dashboard/coordinator-sessions.service';
 import { CoordinatorLeaderboardService } from '../src/modules/dashboard/coordinator-leaderboard.service';
+import { AdminSessionsService } from '../src/modules/dashboard/admin-sessions.service';
+import { AdminLeaderboardService } from '../src/modules/dashboard/admin-leaderboard.service';
 import { CoordinatorTrailheadService } from '../src/modules/trailhead/coordinator-trailhead.service';
+import { AdminTrailheadService } from '../src/modules/trailhead/admin-trailhead.service';
 import { CoordinatorReportsService } from '../src/modules/reports/coordinator-reports.service';
 import { CoordinatorProfileService } from '../src/modules/coordinators/coordinator-profile.service';
 import { CoordinatorDashboardService } from '../src/modules/dashboard/coordinator-dashboard.service';
@@ -2300,14 +2307,16 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
             userId: 'usr-1',
             fullName: 'Aarav Sharma',
             batchId: 'bat-1',
+            assignedSandboxId: 'sbx-1',
+            verificationStatus: 'VERIFIED',
             user: { id: 'usr-1', email: 'aarav@srm.edu', fullName: 'Aarav Sharma', trailblazerUsername: 'aaravsharma545' },
             college: { id: 'col-1', name: 'SRM', code: 'SRM' },
             batch: { id: 'bat-1', name: 'Batch 1', code: 'SRM-CHN-B1' },
             assignedSandbox: { id: 'sbx-1', name: 'Practice', orgId: '00DO1', instanceUrl: 'https://cc.my.salesforce.com' },
           }),
           findMany: vi.fn().mockResolvedValue([
-            { id: 'stu-1', userId: 'usr-1', user: { trailblazerUsername: 'aaravsharma545' } },
-            { id: 'stu-2', userId: 'usr-2', user: { trailblazerUsername: 'sneha' } },
+            { id: 'stu-1', userId: 'usr-1', assignedSandboxId: 'sbx-1', verificationStatus: 'VERIFIED', user: { trailblazerUsername: 'aaravsharma545' } },
+            { id: 'stu-2', userId: 'usr-2', assignedSandboxId: 'sbx-1', verificationStatus: 'VERIFIED', user: { trailblazerUsername: 'sneha' } },
           ]),
         },
         loginHistory: {
@@ -2477,6 +2486,8 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           fullName: 'Aarav Sharma',
           batchId: 'bat-1',
           collegeId: 'col-1',
+          assignedSandboxId: 'sbx-1',
+          verificationStatus: 'VERIFIED',
           batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
           college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
           user: { id: 'usr-1', trailblazerUsername: 'aarav', isActive: true },
@@ -2487,6 +2498,8 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           fullName: 'Rohan Kumar',
           batchId: 'bat-1',
           collegeId: 'col-1',
+          assignedSandboxId: 'sbx-1',
+          verificationStatus: 'VERIFIED',
           batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
           college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
           user: { id: 'usr-2', trailblazerUsername: 'rohan', isActive: true },
@@ -2497,6 +2510,8 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           fullName: 'Sneha Chatterjee',
           batchId: 'bat-2',
           collegeId: 'col-1',
+          assignedSandboxId: 'sbx-1',
+          verificationStatus: 'VERIFIED',
           batch: { id: 'bat-2', code: 'SRM-CHN-B2', name: 'Batch 2' },
           college: { id: 'col-1', name: 'Chennai Campus', code: 'SRM' },
           user: { id: 'usr-3', trailblazerUsername: 'sneha', isActive: true },
@@ -2833,6 +2848,7 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
             courseId: 'crs-1',
             batchId: 'bat-1',
             assignedSandboxId: 'sbx-1',
+            verificationStatus: 'VERIFIED',
             user: { id: 'usr-1', email: 'aarav@srm.edu', trailblazerUsername: 'rkashyap83' },
             college: { id: 'col-1', name: 'SRM Institute of Science & Technology', code: 'SRM' },
             course: { id: 'crs-1', name: 'Salesforce Industry Elective Training Programme', code: 'SF' },
@@ -3331,9 +3347,10 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       expect(res.overview.coordinator.fullName).toBe('Dr. Priya');
       expect(res.overview.totals.totalStudents).toBe(2);
       expect(res.overview.totals.weeklyActiveStudents).toBe(1);
-      expect(res.overview.totals.monthlyActiveStudents).toBe(2);
+      expect(res.overview.totals.monthlyActiveStudents).toBe(1);
       expect(res.studentActivity.dailyActiveStudents).toHaveLength(30);
       expect(res.studentActivity.weeklyActiveStudents).toHaveLength(8);
+      expect(res.leaderboard).toHaveLength(2);
       expect(res.leaderboard[0].fullName).toBe('Divya Agarwal');
       expect(res.trailhead.totalPoints).toBe(7015);
       expect(res.trailhead.totalBadges).toBe(42);
@@ -3430,7 +3447,7 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       const user = { userId: 'u-coord', roleCode: 'COLLEGE_COORDINATOR', collegeId: 'col-srm' } as any;
 
       const page1 = await svc.list(user, { page: 1, limit: 12 });
-      expect(page1.college.name).toContain('SRM');
+      expect(page1.college?.name).toContain('SRM');
       expect(page1.statistics.totalStudents).toBe(15);
       expect(page1.statistics.salesforceCertified).toBe(5);
       expect(page1.statistics.certificateDownloaded).toBe(4);
@@ -3450,6 +3467,17 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       const csv = await svc.exportCsv(user, { search: 'aarav' });
       expect(csv).toContain('Aarav Sharma');
       expect(csv).toContain('aarav.sharma@srmist.edu.in');
+
+      // Global Admin scope across colleges with collegeId & batchId filters
+      prismaMock.college.findMany = vi.fn().mockResolvedValue([
+        { id: 'col-srm', code: 'SRM', name: 'SRM Institute' },
+        { id: 'col-kiit', code: 'KIIT', name: 'KIIT University' },
+      ]);
+      const adminUser = { userId: 'u-admin', roleCode: 'SUPER_ADMIN' } as any;
+      const adminRes = await svc.list(adminUser, { collegeId: 'all', batchId: 'all', page: 1, limit: 12 });
+      expect(adminRes.filters.colleges).toHaveLength(2);
+      expect(adminRes.statistics.totalStudents).toBe(15);
+      expect(adminRes.items).toHaveLength(12);
     });
 
     it('supports CSV preview validation with duplicate email detection', async () => {
@@ -3569,9 +3597,15 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           }),
         },
         sandboxMetadataCache: {
-          findMany: vi.fn().mockResolvedValue([
-            { moduleKey: 'validation-rules', recordCount: 3, payloadJson: { records: [{ ValidationName: 'Require_Email' }] }, syncedAt: now },
-          ]),
+          findMany: vi.fn().mockImplementation(async ({ where }: any) => {
+            const rows = [
+              { moduleKey: 'sobjects', recordCount: 136, payloadJson: { objects: [{ label: 'Student', name: 'Student__c', custom: true }] }, syncedAt: now },
+              { moduleKey: 'describe:Student__c', recordCount: 1, payloadJson: { fields: [{ label: 'Full Name', name: 'Full_Name__c', type: 'string' }] }, syncedAt: now },
+              { moduleKey: 'validation-rules', recordCount: 3, payloadJson: { records: [{ ValidationName: 'Require_Email' }] }, syncedAt: now },
+            ];
+            const prefix = where?.moduleKey?.startsWith;
+            return prefix ? rows.filter((r) => r.moduleKey.startsWith(prefix)) : rows;
+          }),
         },
         loginHistory: {
           findMany: vi.fn().mockResolvedValue([{ createdAt: twoDaysAgo }]),
@@ -3609,6 +3643,14 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       const meta = await svc.getSalesforceMetadata(coordUser, 'stu-1', 'validation-rules');
       expect(meta.categories).toHaveLength(12);
       expect(meta.moduleDetail?.records).toHaveLength(1);
+
+      const metaObjs = await svc.getSalesforceMetadata(coordUser, 'stu-1', 'objects:all');
+      expect(metaObjs.moduleDetail?.records).toHaveLength(1);
+      expect(metaObjs.moduleDetail?.records[0].name).toBe('Student__c');
+
+      const metaFields = await svc.getSalesforceMetadata(coordUser, 'stu-1', 'custom-fields');
+      expect(metaFields.moduleDetail?.records).toHaveLength(1);
+      expect(metaFields.moduleDetail?.records[0].ApiName).toBe('Student__c.Full_Name__c');
 
       const att8 = await svc.getAttendance(coordUser, 'stu-1', '8');
       expect(att8.records).toHaveLength(8);
@@ -3687,6 +3729,8 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           email: i === 2 ? 'ananya.nair@srmist.edu.in' : `learner${i}@srmist.edu.in`,
           batchId: i <= 10 ? 'b-1' : 'b-2',
           status: 'ACTIVE',
+          assignedSandboxId: 'sbx-1',
+          verificationStatus: 'VERIFIED',
           lastSuccessfulLoginAt: twoDaysAgo,
           batch: { id: i <= 10 ? 'b-1' : 'b-2', code: i <= 10 ? 'SRM-CHN-B1' : 'SRM-CHN-B2', name: 'Batch' },
           trailheadProfile: {
@@ -3757,6 +3801,8 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           fullName: i === 1 ? 'Aarav Sharma' : `Trailblazer ${i}`,
           email: i === 1 ? 'aarav@srm.edu' : `tb${i}@srm.edu`,
           batchId: 'b-1',
+          assignedSandboxId: 'sbx-1',
+          verificationStatus: 'VERIFIED',
           batch: { id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
           user: { id: `u-${i}`, trailblazerUsername: i === 1 ? 'aaravsharma426' : `tbuser${i}` },
           trailheadProfile: {
@@ -3895,6 +3941,86 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
 
       await expect(svc.exportReportCsv(user, 'unknown_report')).rejects.toThrow(BadRequestException);
     });
+
+    it('supports global & college/batch filtered Admin Reports overview and hyphenated CSV exports across all 7 reports', async () => {
+      const now = new Date();
+      const prismaMock: any = {
+        college: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'col-srm', name: 'SRM Institute', code: 'SRM' },
+            { id: 'col-kiit', name: 'KIIT University', code: 'KIIT' },
+          ]),
+          findUnique: vi.fn().mockResolvedValue({ id: 'col-srm', name: 'SRM Institute', code: 'SRM' }),
+        },
+        batch: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'b-1',
+              code: 'SRM-CHN-B1',
+              name: 'Batch A',
+              collegeId: 'col-srm',
+              description: 'Morning (7-9 AM)',
+              course: { id: 'c-1', code: 'MBA', name: 'MBA' },
+              trainer: { id: 't-1', fullName: 'Karthik Raman' },
+            },
+          ]),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'stu-unv',
+              studentId: 'SRM002',
+              fullName: 'Riya Verma',
+              email: 'riya@srm.edu',
+              status: 'ACTIVE',
+              salesforceUsername: '',
+              verificationStatus: 'PENDING',
+              batchId: 'b-1',
+              user: { id: 'u-2', trailblazerUsername: 'riyav' },
+              course: { id: 'c-1', code: 'MBA', name: 'MBA' },
+              batch: {
+                id: 'b-1',
+                code: 'SRM-CHN-B1',
+                name: 'Batch A',
+                description: 'Morning (7-9 AM)',
+                trainer: { id: 't-1', fullName: 'Karthik Raman' },
+                course: { id: 'c-1', code: 'MBA', name: 'MBA' },
+              },
+              assignedSandbox: null,
+              trailheadProfile: {
+                trailblazerUsername: 'riyav',
+                currentRank: 'Hiker',
+                totalPoints: 2190,
+                totalBadges: 21,
+                totalTrailsCompleted: 3,
+                totalSuperbadges: 0,
+              },
+            },
+          ]),
+        },
+        loginHistory: { findMany: vi.fn().mockResolvedValue([]) },
+        sandboxMetadataCache: { findMany: vi.fn().mockResolvedValue([]) },
+        systemSetting: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+
+      const auditMock: any = { logAction: vi.fn().mockResolvedValue({}) };
+      const svc = new CoordinatorReportsService(prismaMock, auditMock);
+      const adminUser = { userId: 'u-admin', roleCode: 'SUPER_ADMIN' } as any;
+
+      const overview = await svc.getAdminOverview(adminUser, { collegeId: 'all', batchId: 'all' });
+      expect(overview.colleges).toHaveLength(2);
+      expect(overview.batches).toHaveLength(1);
+      expect(overview.reports).toHaveLength(7);
+
+      const thRes = await svc.exportAdminReportCsv(adminUser, 'trailhead_tracking', { collegeId: 'col-srm', batchId: 'b-1' });
+      expect(thRes.fileName).toBe('trailhead-tracking.csv');
+      expect(thRes.csv).toContain('2190'); // Trailhead works independently of Salesforce verification
+
+      const loginRes = await svc.exportAdminReportCsv(adminUser, 'sandbox_login_activity', { collegeId: 'all', batchId: 'all' });
+      expect(loginRes.fileName).toBe('sandbox-login-activity.csv');
+      expect(loginRes.csv).toContain(`"'--"`); // Unverified student Sandbox logins masked
+      expect(loginRes.csv).toContain('"Pending Verification"');
+    });
   });
 
   describe('CoordinatorProfileService (profile details & secure bcrypt password update)', () => {
@@ -3979,6 +4105,654 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       expect(await bcrypt.compare('NewPassword12', updatedUsers[0].data.passwordHash)).toBe(true);
       expect(revokedSessions[0].where.id.not).toBe('sess-current');
       expect(auditMock.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'PASSWORD_CHANGED' }));
+    });
+  });
+
+  describe('Salesforce Sandbox Verification-Based Data Visibility', () => {
+    it('evaluates all 7 canonical verification states without exposing OAuth tokens', () => {
+      const verSvc = new SalesforceVerificationService({} as any);
+      const baseStudent = {
+        id: 'stu-1',
+        userId: 'u-1',
+        assignedSandboxId: 'sbx-1',
+        salesforceOrganizationId: '00DO1',
+        salesforceUsername: 'student@cc.sandbox',
+        verificationStatus: 'VERIFIED',
+        assignedSandbox: {
+          id: 'sbx-1',
+          name: 'Practice Sandbox',
+          orgId: '00DO1',
+          instanceUrl: 'https://test.salesforce.com',
+          orgKind: 'SANDBOX',
+          sandboxType: 'DEVELOPER',
+          status: 'ACTIVE',
+        },
+      };
+
+      const notConnected = verSvc.evaluateStudentConnection({ ...baseStudent, assignedSandboxId: null, assignedSandbox: null }, null, null, { oauthLookupSupported: false });
+      expect(notConnected.verified).toBe(false);
+      expect(notConnected.status).toBe('NOT_CONNECTED');
+      expect(notConnected.statusLabel).toBe('Not Connected');
+      expect(notConnected.message).toBe(UNVERIFIED_STUDENT_NOTICE);
+
+      const pending = verSvc.evaluateStudentConnection({ ...baseStudent, verificationStatus: 'PENDING' }, null, null, { oauthLookupSupported: false });
+      expect(pending.verified).toBe(false);
+      expect(pending.status).toBe('PENDING_VERIFICATION');
+
+      const revoked = verSvc.evaluateStudentConnection({ ...baseStudent, verificationStatus: 'REVOKED' }, null, null, { oauthLookupSupported: false });
+      expect(revoked.status).toBe('REVOKED');
+
+      const failed = verSvc.evaluateStudentConnection({ ...baseStudent, verificationStatus: 'MISMATCH' }, null, null, { oauthLookupSupported: false });
+      expect(failed.status).toBe('VERIFICATION_FAILED');
+
+      const expired = verSvc.evaluateStudentConnection(
+        baseStudent,
+        {
+          id: 'conn-1',
+          connectionStatus: 'VERIFIED',
+          isRevoked: false,
+          accessTokenEnc: 'SECRET_TOKEN',
+          refreshTokenEnc: null,
+          expiresAt: new Date(Date.now() - 60_000),
+        },
+        null,
+        { oauthLookupSupported: true },
+      );
+      expect(expired.verified).toBe(false);
+      expect(expired.status).toBe('CONNECTION_EXPIRED');
+      expect(JSON.stringify(expired)).not.toContain('SECRET_TOKEN');
+
+      const connError = verSvc.evaluateStudentConnection(
+        { ...baseStudent, assignedSandbox: { ...baseStudent.assignedSandbox, status: 'INACTIVE' } },
+        null,
+        null,
+        { oauthLookupSupported: false },
+      );
+      expect(connError.status).toBe('CONNECTION_ERROR');
+
+      const verified = verSvc.evaluateStudentConnection(
+        baseStudent,
+        {
+          id: 'conn-1',
+          connectionStatus: 'VERIFIED',
+          isRevoked: false,
+          accessTokenEnc: 'SECRET_ACCESS',
+          refreshTokenEnc: 'SECRET_REFRESH',
+          salesforceUsername: 'student@cc.sandbox',
+          lastVerifiedAt: new Date('2026-12-15T10:00:00Z'),
+          expiresAt: new Date(Date.now() + 3_600_000),
+        },
+        null,
+        { oauthLookupSupported: true },
+      );
+      expect(verified.verified).toBe(true);
+      expect(verified.status).toBe('VERIFIED');
+      expect(verified.hasRefreshToken).toBe(true);
+      expect(JSON.stringify(verified)).not.toContain('SECRET_ACCESS');
+      expect(JSON.stringify(verified)).not.toContain('SECRET_REFRESH');
+    });
+
+    it('displays Trailhead independently when Sandbox is NOT verified while hiding Sandbox logins and records', async () => {
+      const prismaMock: any = {
+        student: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'stu-unv',
+            userId: 'usr-unv',
+            studentId: 'SRM99',
+            fullName: 'Unverified Learner',
+            email: 'unv@srm.edu',
+            verificationStatus: 'PENDING',
+            batchId: 'bat-1',
+            assignedSandboxId: 'sbx-1',
+            user: { trailblazerUsername: 'unv_tb' },
+            batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
+            college: { id: 'col-1', name: 'SRM', code: 'SRM' },
+            assignedSandbox: { id: 'sbx-1', name: 'Practice', orgId: '00DO1', status: 'ACTIVE', orgKind: 'SANDBOX' },
+          }),
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'stu-unv', userId: 'usr-unv', fullName: 'Unverified Learner', user: { trailblazerUsername: 'unv_tb' } },
+          ]),
+        },
+        systemSetting: { findUnique: vi.fn().mockResolvedValue(null) },
+        salesforceOAuthConnection: { findUnique: vi.fn().mockResolvedValue(null) },
+        metadataSyncHistory: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+
+      const trailheadMock: any = {
+        fetchPublicProfile: vi.fn().mockResolvedValue({
+          configured: true,
+          username: 'unv_tb',
+          status: 'CONNECTED',
+          points: 1850,
+          badgesCount: 15,
+          trailsCount: 2,
+          superbadgesCount: 0,
+          rankTitle: 'Hiker',
+          recentBadges: [],
+        }),
+      };
+      const verSvc = new SalesforceVerificationService(prismaMock);
+      const dashSvc = new DashboardService(prismaMock, {} as any, trailheadMock, undefined, verSvc);
+
+      const dash = await dashSvc.getStudentDashboard({ userId: 'usr-unv', studentId: 'stu-unv', roleCode: 'STUDENT' } as any);
+      expect(dash.salesforceConnection.verified).toBe(false);
+      expect(dash.salesforceConnection.status).toBe('PENDING_VERIFICATION');
+      expect(dash.salesforceConnection.message).toBe(UNVERIFIED_STUDENT_NOTICE);
+      expect(dash.salesforceSummary.connected).toBe(false);
+      expect(dash.salesforceSummary.counts).toBeNull();
+      expect(dash.sandboxActivity).toBeNull();
+      expect(dash.batchRank?.rank).toBe(1);
+      expect(trailheadMock.fetchPublicProfile).toHaveBeenCalledWith('unv_tb', false);
+
+      const perf = await dashSvc.getStudentPerformance({ userId: 'usr-unv', studentId: 'stu-unv', roleCode: 'STUDENT' } as any);
+      expect(perf.verified).toBe(false);
+      expect(perf.sandboxLogins.total).toBeNull();
+      expect(perf.sandboxLogins.daily30Days).toEqual([]);
+      expect(perf.trailhead.points).toBe(1850);
+      expect(perf.trailhead.rankTitle).toBe('Hiker');
+      expect(perf.pointsTrend.length).toBeGreaterThan(0);
+    });
+
+    it('blocks AdminSandboxService cached counts for unverified students while reporting verified breakdown', async () => {
+      const prismaMock: any = {
+        student: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'stu-pending',
+            userId: 'u-p',
+            studentId: 'REG-9',
+            fullName: 'Pending Student',
+            verificationStatus: 'PENDING',
+            batchId: 'bat-1',
+            assignedSandboxId: 'sbx-1',
+            assignedSandbox: { id: 'sbx-1', name: 'SBX-1', orgId: '00DO1', status: 'ACTIVE', orgKind: 'SANDBOX' },
+            loginHistory: [],
+          }),
+        },
+        salesforceOAuthConnection: { findUnique: vi.fn().mockResolvedValue(null) },
+        metadataSyncHistory: { findFirst: vi.fn().mockResolvedValue({ completedAt: new Date(), totalObjectsCount: 150 }) },
+      };
+
+      const verSvc = new SalesforceVerificationService(prismaMock);
+      const adminSf = new AdminSalesforceService(prismaMock, {} as any, { logAction: vi.fn() } as any, verSvc);
+      const detail = await adminSf.getStudentSandboxDashboard({ userId: 'admin-1', roleCode: 'SUPER_ADMIN' } as any, 'stu-pending');
+      expect(detail.salesforceConnection.verified).toBe(false);
+      expect(detail.salesforceSummary.connected).toBe(false);
+      expect(detail.salesforceSummary.counts).toBeNull();
+    });
+
+    it('AdminLeaderboardService decouples Trailhead visibility from Salesforce verification and exports N/A when unavailable', async () => {
+      const now = new Date();
+      const prismaMock: any = {
+        college: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+            { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+          ]),
+        },
+        batch: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'bat-1', code: 'SRM-CHN-B1', name: 'SRM B1', collegeId: 'col-1' },
+            { id: 'bat-2', code: 'KIIT-BBS-B1', name: 'KIIT B1', collegeId: 'col-2' },
+          ]),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'stu-1',
+              studentId: 'REG001',
+              fullName: 'Reyansh Menon',
+              email: 'reyansh@srmist.edu.in',
+              status: 'ACTIVE',
+              collegeId: 'col-1',
+              batchId: 'bat-1',
+              verificationStatus: 'VERIFIED',
+              assignedSandboxId: 'sbx-1',
+              college: { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+              batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'SRM B1' },
+              user: { id: 'u1', trailblazerUsername: 'rmenon', isActive: true },
+              assignedSandbox: { id: 'sbx-1', name: 'SBX-1', orgId: '00D1', status: 'ACTIVE', orgKind: 'SANDBOX' },
+              trailheadProfile: {
+                trailblazerUsername: 'rmenon',
+                currentRank: 'Explorer',
+                totalPoints: 3605,
+                totalBadges: 35,
+                totalSuperbadges: 1,
+              },
+            },
+            {
+              id: 'stu-2',
+              studentId: 'REG002',
+              fullName: 'Riya Iyer',
+              email: 'riya@srmist.edu.in',
+              status: 'ACTIVE',
+              collegeId: 'col-1',
+              batchId: 'bat-1',
+              verificationStatus: 'PENDING',
+              assignedSandboxId: null,
+              college: { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+              batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'SRM B1' },
+              user: { id: 'u2', trailblazerUsername: 'riyaitb', isActive: true },
+              assignedSandbox: null,
+              trailheadProfile: {
+                trailblazerUsername: 'riyaitb',
+                currentRank: 'Explorer',
+                totalPoints: 3215,
+                totalBadges: 30,
+                totalSuperbadges: 0,
+              },
+            },
+            {
+              id: 'stu-3',
+              studentId: 'REG003',
+              fullName: 'Nisha Verma',
+              email: 'nisha@kiit.ac.in',
+              status: 'ACTIVE',
+              collegeId: 'col-2',
+              batchId: 'bat-2',
+              verificationStatus: 'NOT_CONNECTED',
+              assignedSandboxId: null,
+              college: { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+              batch: { id: 'bat-2', code: 'KIIT-BBS-B1', name: 'KIIT B1' },
+              user: { id: 'u3', trailblazerUsername: null, isActive: true },
+              assignedSandbox: null,
+              trailheadProfile: null,
+            },
+          ]),
+        },
+        loginHistory: {
+          findMany: vi.fn().mockResolvedValue([
+            { studentId: 'stu-1', createdAt: now },
+            { studentId: 'stu-1', createdAt: now },
+            { studentId: 'stu-2', createdAt: now }, // unverified student's logins must NOT be shown
+          ]),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+      };
+
+      const sfVerMock: any = {
+        batchEvaluateStudents: vi.fn().mockResolvedValue(
+          new Map([
+            ['stu-1', { verified: true, status: 'VERIFIED' }],
+            ['stu-2', { verified: false, status: 'PENDING_VERIFICATION' }],
+            ['stu-3', { verified: false, status: 'NOT_CONNECTED' }],
+          ]),
+        ),
+      };
+
+      const svc = new AdminLeaderboardService(prismaMock, sfVerMock);
+
+      // 1. Points ranking shows Trailhead data even for unverified stu-2, while gating sandbox logins
+      const resPoints = await svc.getLeaderboard({ category: 'points', page: 1, limit: 15 });
+      expect(resPoints.filters.colleges).toHaveLength(2);
+      expect(resPoints.filters.batches).toHaveLength(2);
+      expect(resPoints.topThree.map((r) => r.fullName)).toEqual([
+        'Reyansh Menon',
+        'Riya Iyer',
+        'Nisha Verma',
+      ]);
+      expect(resPoints.items[1].trailheadPoints).toBe(3215);
+      expect(resPoints.items[1].sandboxLogins30d).toBeNull();
+      expect(resPoints.items[2].trailheadPoints).toBeNull();
+      expect(resPoints.items[2].trailheadRank).toBeNull();
+
+      // 2. Search across trailblazerUsername works and preserves metrics
+      const resSearch = await svc.getLeaderboard({ category: 'points', search: 'riyaitb' });
+      expect(resSearch.items).toHaveLength(1);
+      expect(resSearch.items[0].fullName).toBe('Riya Iyer');
+
+      // 3. Logins ranking excludes unverified students
+      const resLogins = await svc.getLeaderboard({ category: 'logins' });
+      expect(resLogins.items.map((r) => r.studentId)).toEqual(['stu-1']);
+      expect(resLogins.items[0].sandboxLogins30d).toBe(2);
+
+      // 4. CSV export outputs N/A for unverified Sandbox logins and missing Trailhead profiles
+      const csv = await svc.exportCsv({ category: 'points' });
+      expect(csv).toContain('"Riya Iyer"');
+      expect(csv).toContain('"riyaitb"');
+      expect(csv).toContain('"N/A"');
+    });
+
+    it('AdminTrailheadService computes 12-week points, rank distribution, search by regNo/username, and exports N/A when unavailable', async () => {
+      const now = new Date();
+      const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
+      const prismaMock: any = {
+        college: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+            { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+          ]),
+        },
+        batch: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1', collegeId: 'col-1' },
+          ]),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 's-1',
+              studentId: 'REG101',
+              fullName: 'Aarav Sharma',
+              email: 'aarav@srmist.edu.in',
+              collegeId: 'col-1',
+              batchId: 'bat-1',
+              verificationStatus: 'PENDING', // unverified Sandbox must NOT block Trailhead
+              user: { id: 'u1', trailblazerUsername: 'aarav935' },
+              college: { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+              batch: { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1' },
+              assignedSandbox: null,
+              trailheadProfile: {
+                trailblazerUsername: 'aarav935',
+                profileUrl: 'https://www.salesforce.com/trailblazer/aarav935',
+                currentRank: 'Explorer',
+                totalPoints: 3540,
+                totalBadges: 33,
+                totalTrailsCompleted: 4,
+                totalSuperbadges: 1,
+                lastSyncedAt: twoDaysAgo,
+                badges: [{ pointsAwarded: 500, earnedAt: twoDaysAgo }],
+                syncLogs: [],
+              },
+            },
+            {
+              id: 's-2',
+              studentId: 'REG102',
+              fullName: 'Rohan Menon',
+              email: 'rohan@kiit.ac.in',
+              collegeId: 'col-2',
+              batchId: 'bat-2',
+              verificationStatus: 'NOT_CONNECTED',
+              user: { id: 'u2', trailblazerUsername: 'rohan543' }, // username saved, not synced yet
+              college: { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+              batch: { id: 'bat-2', code: 'KIIT-BBS-B1', name: 'KIIT B1' },
+              assignedSandbox: null,
+              trailheadProfile: null,
+            },
+          ]),
+        },
+      };
+
+      const sfVerMock: any = {
+        batchEvaluateStudents: vi.fn().mockResolvedValue(
+          new Map([
+            ['s-1', { verified: false, status: 'PENDING_VERIFICATION' }],
+            ['s-2', { verified: false, status: 'NOT_CONNECTED' }],
+          ]),
+        ),
+      };
+
+      const svc = new AdminTrailheadService(prismaMock, { logAction: vi.fn() } as any, sfVerMock);
+
+      const overview = await svc.getOverview({ limit: 12, page: 1 });
+      expect(overview.summary.totalPoints).toBe(3540);
+      expect(overview.summary.totalBadges).toBe(33);
+      expect(overview.summary.totalTrailsCompleted).toBe(4);
+      expect(overview.summary.totalSuperbadges).toBe(1);
+      expect(overview.weeklyPoints).toHaveLength(12);
+      expect(overview.weeklyPoints.reduce((acc, w) => acc + w.points, 0)).toBe(500);
+      expect(overview.rankDistribution).toEqual([
+        { rank: 'Explorer', count: 1, pct: 100, color: '#0284C7' },
+      ]);
+      expect(overview.items[0].sevenDayGain).toBe(500);
+      expect(overview.items[1].rank).toBeNull();
+      expect(overview.items[1].totalPoints).toBeNull();
+
+      // Search by registration number matches exact student
+      const regSearch = await svc.getOverview({ search: 'REG101' });
+      expect(regSearch.items).toHaveLength(1);
+      expect(regSearch.items[0].fullName).toBe('Aarav Sharma');
+
+      // CSV export outputs N/A for unavailable fields
+      const csv = await svc.exportCsv({});
+      expect(csv).toContain('"REG101"');
+      expect(csv).toContain('"Rohan Menon"');
+      expect(csv).toContain('"N/A"');
+    });
+  });
+
+  describe('CollegesService (Admin Colleges List Metrics & Export)', () => {
+    it('enriches colleges with parsed location, manager, weekly active %, attendance %, statistics and exports CSV', async () => {
+      const now = new Date();
+      const prismaMock: any = {
+        college: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'col-1',
+              name: 'SRM Institute of Science & Technology',
+              code: 'SRM-CHN',
+              email: 'priya.nair@srmist.edu.in',
+              contactNumber: '+91 9876543210',
+              address: 'Chennai Campus, Chennai, Tamil Nadu, India',
+              coordinatorName: 'Dr. Priya Nair',
+              status: 'ACTIVE',
+              coordinators: [
+                {
+                  id: 'coord-1',
+                  fullName: 'Dr. Priya Nair',
+                  email: 'priya.nair@srmist.edu.in',
+                  status: 'ACTIVE',
+                },
+              ],
+              _count: {
+                courses: 1,
+                coordinators: 1,
+                students: 2,
+                batches: 3,
+                trainers: 2,
+                salesforceOrgs: 1,
+              },
+            },
+          ]),
+          count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(5),
+        },
+        batch: { count: vi.fn().mockResolvedValue(10) },
+        student: {
+          count: vi.fn().mockResolvedValue(382),
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 's-1',
+              collegeId: 'col-1',
+              batchId: 'b-1',
+              status: 'ACTIVE',
+              verificationStatus: 'VERIFIED',
+              assignedSandboxId: 'sb-1',
+              lastSuccessfulLoginAt: now,
+            },
+            {
+              id: 's-2',
+              collegeId: 'col-1',
+              batchId: 'b-1',
+              status: 'ACTIVE',
+              verificationStatus: 'NOT_CONNECTED',
+              assignedSandboxId: null,
+              lastSuccessfulLoginAt: null,
+            },
+          ]),
+        },
+        coordinator: { count: vi.fn().mockResolvedValue(5) },
+        loginHistory: {
+          findMany: vi.fn().mockResolvedValue([
+            { studentId: 's-1', collegeId: 'col-1', createdAt: now },
+            { studentId: 's-2', collegeId: 'col-1', createdAt: now },
+          ]),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              key: 'batch_sessions:b-1',
+              value: [
+                { id: 'sess-1', status: 'COMPLETED' },
+                { id: 'sess-2', status: 'COMPLETED' },
+              ],
+            },
+            {
+              key: 'student_attendance:s-1',
+              value: { attendedCount: 2, absentCount: 0, lateCount: 0 },
+            },
+          ]),
+        },
+      };
+
+      const svc = new CollegesService(prismaMock, { logAction: vi.fn() } as any);
+      const res = await svc.list({ page: 1, limit: 12 });
+
+      expect(res.statistics).toEqual({
+        totalColleges: 5,
+        totalBatches: 10,
+        totalStudents: 382,
+        totalManagers: 5,
+      });
+      expect(res.items).toHaveLength(1);
+      expect(res.items[0].campusName).toBe('Chennai Campus');
+      expect(res.items[0].locationLabel).toBe('Chennai, Tamil Nadu');
+      expect(res.items[0].managerName).toBe('Dr. Priya Nair');
+      expect(res.items[0].batchesCount).toBe(3);
+      expect(res.items[0].studentsCount).toBe(2);
+      // Only s-1 is VERIFIED with an assigned sandbox, so 1/2 = 50% weekly active
+      expect(res.items[0].weeklyActivePct).toBe(50);
+      expect(res.items[0].avgAttendancePct).toBe(100);
+
+      const csv = await svc.exportCsv({});
+      expect(csv).toContain('"SRM Institute of Science & Technology"');
+      expect(csv).toContain('"SRM-CHN"');
+      expect(csv).toContain('"Dr. Priya Nair"');
+      expect(csv).toContain('"50%"');
+      expect(csv).toContain('"100%"');
+    });
+  });
+
+  describe('AdminSessionsService (Admin Batches Management: KPIs, filters, schedule & update)', () => {
+    it('aggregates college/batch sessions, schedules new sessions with validation, exports CSV, and updates status', async () => {
+      const store = new Map<string, any>();
+      const prismaMock: any = {
+        college: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'col-srm', code: 'SRM', name: 'SRM Institute', status: 'ACTIVE' },
+            { id: 'col-kiit', code: 'KIIT', name: 'KIIT University', status: 'ACTIVE' },
+          ]),
+        },
+        batch: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'b-srm-2',
+              code: 'SRM-CHN-B2',
+              name: 'Evening Batch',
+              collegeId: 'col-srm',
+              description: 'Evening (4-6 PM)',
+              college: { id: 'col-srm', code: 'SRM', name: 'SRM Institute' },
+              trainer: { id: 't-1', fullName: 'Neha Verma' },
+              course: { id: 'c-1', code: 'B.Tech', name: 'B.Tech' },
+            },
+            {
+              id: 'b-kiit-1',
+              code: 'KIIT-BBS-B1',
+              name: 'Morning Batch',
+              collegeId: 'col-kiit',
+              description: 'Morning (7-9 AM)',
+              college: { id: 'col-kiit', code: 'KIIT', name: 'KIIT University' },
+              trainer: { id: 't-2', fullName: 'Rahul Iyer' },
+              course: { id: 'c-1', code: 'B.Tech', name: 'B.Tech' },
+            },
+          ]),
+          findFirst: vi.fn().mockImplementation(async ({ where }: any) => {
+            if (where?.id === 'b-srm-2' && (!where.collegeId || where.collegeId === 'col-srm')) {
+              return {
+                id: 'b-srm-2',
+                code: 'SRM-CHN-B2',
+                collegeId: 'col-srm',
+                trainer: { id: 't-1', fullName: 'Neha Verma' },
+              };
+            }
+            return null;
+          }),
+        },
+        trainer: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 't-1', trainerId: 'TRN-1', fullName: 'Neha Verma', collegeId: 'col-srm' },
+            { id: 't-2', trainerId: 'TRN-2', fullName: 'Rahul Iyer', collegeId: 'col-kiit' },
+          ]),
+          findFirst: vi.fn().mockImplementation(async ({ where }: any) =>
+            where?.id === 't-1' ? { id: 't-1', fullName: 'Neha Verma' } : null,
+          ),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'stu-1', studentId: 'R1', fullName: 'Aarav', email: 'a@srm.edu', batchId: 'b-srm-2', collegeId: 'col-srm', status: 'ACTIVE' },
+          ]),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockImplementation(async () =>
+            Array.from(store.entries()).map(([key, value]) => ({ key, value })),
+          ),
+          findUnique: vi.fn().mockImplementation(async ({ where }: any) =>
+            store.has(where.key) ? { key: where.key, value: store.get(where.key) } : null,
+          ),
+          upsert: vi.fn().mockImplementation(async ({ where, create }: any) => {
+            store.set(where.key, create.value);
+            return { key: where.key, value: create.value };
+          }),
+        },
+      };
+      const auditMock: any = { logAction: vi.fn().mockResolvedValue({}) };
+      const svc = new AdminSessionsService(prismaMock, auditMock);
+      const adminUser = { userId: 'u-admin', roleCode: 'ADMIN' } as any;
+
+      const listAll = await svc.list(adminUser, { status: 'UPCOMING', page: 1, limit: 12 });
+      expect(listAll.filters.colleges).toHaveLength(2);
+      expect(listAll.summary.totalSessions).toBe(94); // 47 * 2 batches
+      expect(listAll.items).toHaveLength(12);
+
+      // College filter restricts batches list & session rows
+      const srmOnly = await svc.list(adminUser, { collegeId: 'col-srm', status: 'UPCOMING' });
+      expect(srmOnly.filters.batches.map((b: any) => b.code)).toEqual(['SRM-CHN-B2']);
+      expect(srmOnly.filters.allBatches).toHaveLength(2);
+
+      // Rejects invalid time range
+      await expect(
+        svc.createSession(adminUser, {
+          collegeId: 'col-srm',
+          batchId: 'b-srm-2',
+          title: 'Invalid Time Session',
+          moduleCode: 'M7',
+          scheduledDate: '2026-12-20',
+          startTime: '16:00',
+          endTime: '14:00',
+          trainerId: 't-1',
+        }),
+      ).rejects.toThrow('End Time must be after Start Time.');
+
+      // Creates a scheduled session and increments total count
+      const created = await svc.createSession(adminUser, {
+        collegeId: 'col-srm',
+        batchId: 'b-srm-2',
+        title: 'Custom Agentforce Workshop',
+        moduleCode: 'M7',
+        scheduledDate: '2026-12-20',
+        startTime: '16:00',
+        endTime: '18:00',
+        trainerId: 't-1',
+        materials: 'https://trailhead.salesforce.com/agentforce',
+        description: 'Live Agent Builder hands-on',
+      });
+      expect(created.session.title).toBe('Custom Agentforce Workshop');
+      expect(created.session.timeRange).toBe('4:00 PM – 6:00 PM');
+      expect(created.session.materials).toBe('https://trailhead.salesforce.com/agentforce');
+      expect(auditMock.logAction).toHaveBeenCalled();
+
+      // Export CSV contains created session
+      const csv = await svc.exportCsv(adminUser, { search: 'Custom Agentforce Workshop' });
+      expect(csv).toContain('"Custom Agentforce Workshop"');
+      expect(csv).toContain('"https://trailhead.salesforce.com/agentforce"');
+
+      // Update status to COMPLETED
+      const updated = await svc.updateSession(adminUser, 'b-srm-2', created.session.sessionNumber, {
+        status: 'COMPLETED',
+        title: 'Completed Agentforce Workshop',
+      });
+      expect(updated.session.status).toBe('COMPLETED');
+      expect(updated.session.title).toBe('Completed Agentforce Workshop');
     });
   });
 });

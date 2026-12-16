@@ -10,6 +10,8 @@ import CertificatePreview from '../../components/student-certificate/Certificate
 import CertificateActions from '../../components/student-certificate/CertificateActions.jsx';
 import CertificateDetails from '../../components/student-certificate/CertificateDetails.jsx';
 import CertificateRequestModal from '../../components/student-certificate/CertificateRequestModal.jsx';
+import SalesforceVerificationBanner from '../../components/common/SalesforceVerificationBanner.jsx';
+import { isSfVerified } from '../../utils/salesforceVerification.js';
 
 function CertificateSkeleton() {
   return (
@@ -138,6 +140,13 @@ export default function StudentCertificate() {
         certificate={data?.certificate}
         requiredAttendancePct={data?.attendance?.requiredPct ?? 80}
       />
+
+      {data?.salesforceConnection && !isSfVerified(data.salesforceConnection) ? (
+        <SalesforceVerificationBanner
+          connection={data.salesforceConnection}
+          onVerified={loadCertificate}
+        />
+      ) : null}
 
       <CertificateStatsCards
         certificate={data?.certificate}

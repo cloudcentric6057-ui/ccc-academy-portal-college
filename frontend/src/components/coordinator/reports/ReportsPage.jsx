@@ -15,7 +15,7 @@ import { useToast } from '../../../context/ToastContext.jsx';
 import SearchableSelect from '../../common/SearchableSelect.jsx';
 import ReportCard from './ReportCard.jsx';
 
-const REPORT_CARDS = [
+export const REPORT_CARDS = [
   {
     key: 'student_master_list',
     title: 'Student master list',

@@ -171,6 +171,7 @@ export class CertificatesService {
 
     return {
       student: evalResult.student,
+      salesforceConnection: (evalResult as any).salesforceConnection || null,
       attendance: evalResult.attendance,
       training: evalResult.training,
       trailhead: evalResult.trailhead,

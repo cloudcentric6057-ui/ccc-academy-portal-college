@@ -5,6 +5,7 @@ import StudentTableRow from './StudentTableRow.jsx';
 const COLUMNS = [
   { key: 'name', label: 'Student', align: 'left' },
   { key: 'batch', label: 'Batch', align: 'left' },
+  { key: 'salesforceVerificationStatus', label: 'SF Verification', align: 'left' },
   { key: 'salesforceCertified', label: 'Salesforce Certified', align: 'left' },
   { key: 'trailheadPoints', label: 'Trailhead pts', align: 'right' },
   { key: 'sandboxLogins30d', label: 'Sandbox logins (30d)', align: 'right' },

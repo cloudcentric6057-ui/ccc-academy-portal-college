@@ -10,11 +10,30 @@ const CATEGORIES = [
 
 export default function LeaderboardControls({
   category = 'attendance',
+  collegeId,
+  colleges,
   batchId = 'all',
   batches = [],
   onCategoryChange,
+  onCollegeChange,
   onBatchChange,
 }) {
+  const showCollegeFilter = Array.isArray(colleges);
+
+  const collegeOptions = useMemo(
+    () =>
+      showCollegeFilter
+        ? [
+            { value: 'all', label: 'All colleges' },
+            ...colleges.map((c) => ({
+              value: c.id,
+              label: c.name || c.code,
+            })),
+          ]
+        : [],
+    [showCollegeFilter, colleges],
+  );
+
   const batchOptions = useMemo(
     () => [
       { value: 'all', label: 'All batches' },
@@ -27,7 +46,7 @@ export default function LeaderboardControls({
   );
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
       {/* Category Tabs */}
       <div
         role="tablist"
@@ -55,21 +74,41 @@ export default function LeaderboardControls({
         })}
       </div>
 
-      {/* Batch Filter Dropdown */}
-      <div className="w-full sm:w-[190px] shrink-0">
-        <SearchableSelect
-          aria-label="Filter leaderboard by batch"
-          value={batchId}
-          onChange={(valOrEvent) => {
-            const next =
-              typeof valOrEvent === 'string' ? valOrEvent : valOrEvent?.target?.value;
-            onBatchChange?.(next || 'all');
-          }}
-          options={batchOptions}
-          placeholder="All batches"
-          searchPlaceholder="Search batch..."
-          className="w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] font-medium text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 transition-colors cursor-pointer"
-        />
+      {/* College & Batch Filter Dropdowns */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+        {showCollegeFilter ? (
+          <div className="w-full sm:w-[215px]">
+            <SearchableSelect
+              aria-label="Filter leaderboard by college"
+              value={collegeId || 'all'}
+              onChange={(valOrEvent) => {
+                const next =
+                  typeof valOrEvent === 'string' ? valOrEvent : valOrEvent?.target?.value;
+                onCollegeChange?.(next || 'all');
+              }}
+              options={collegeOptions}
+              placeholder="All colleges"
+              searchPlaceholder="Search college..."
+              className="w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] font-medium text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 transition-colors cursor-pointer"
+            />
+          </div>
+        ) : null}
+
+        <div className="w-full sm:w-[190px]">
+          <SearchableSelect
+            aria-label="Filter leaderboard by batch"
+            value={batchId}
+            onChange={(valOrEvent) => {
+              const next =
+                typeof valOrEvent === 'string' ? valOrEvent : valOrEvent?.target?.value;
+              onBatchChange?.(next || 'all');
+            }}
+            options={batchOptions}
+            placeholder="All batches"
+            searchPlaceholder="Search batch..."
+            className="w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] font-medium text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 transition-colors cursor-pointer"
+          />
+        </div>
       </div>
     </div>
   );

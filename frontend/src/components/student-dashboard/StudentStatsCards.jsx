@@ -13,7 +13,8 @@ import StatCard from './StatCard.jsx';
 
 export default function StudentStatsCards({
   stats = [],
-  batchCode = 'SRM-CHN-B1',
+  batchCode = '',
+  verified = false,
   trailheadProfile = null,
   rankProgress = null,
 }) {
@@ -24,20 +25,22 @@ export default function StudentStatsCards({
 
   const pointsValue = hasSyncedPoints
     ? Number(trailheadProfile.totalPoints).toLocaleString()
-    : '2,315';
+    : '--';
   const rankSub = rankProgress?.currentRank
     ? `${rankProgress.currentRank} rank`
     : trailheadProfile?.currentRank
-    ? `${trailheadProfile.currentRank} rank`
-    : 'Hiker rank';
+      ? `${trailheadProfile.currentRank} rank`
+      : 'Trailhead profile unavailable';
 
   const badgesValue = hasSyncedBadges
     ? Number(trailheadProfile.totalBadges).toLocaleString()
-    : '20';
+    : '--';
   const trailsSub =
-    trailheadProfile && trailheadProfile.totalTrailsCompleted !== null && trailheadProfile.totalTrailsCompleted !== undefined
+    trailheadProfile &&
+    trailheadProfile.totalTrailsCompleted !== null &&
+    trailheadProfile.totalTrailsCompleted !== undefined
       ? `${trailheadProfile.totalTrailsCompleted} trails · ${trailheadProfile.totalSuperbadges ?? 0} superbadges`
-      : '2 trails · 0 superbadges';
+      : 'Link Trailblazer in My Profile';
 
   const items =
     stats.length > 0
@@ -61,49 +64,48 @@ export default function StudentStatsCards({
           },
           {
             label: 'Sandbox logins (30 days)',
-            value: '17',
-            sub: '26 total',
+            value: '--',
+            sub: verified ? 'No logins recorded' : 'Verify Sandbox to unlock',
             icon: Activity,
             iconBg: 'bg-[#E6F0FE]',
             iconColor: 'text-[#1A6FE0]',
           },
           {
             label: 'Attendance',
-            value: '81%',
-            sub: 'Meets 80%+ for certificate',
-            subClassName: 'text-[#0B7A50] font-semibold',
+            value: '--',
+            sub: 'No sessions recorded yet',
             icon: CalendarCheck,
             iconBg: 'bg-[#E1F5EC]',
             iconColor: 'text-[#0B7A50]',
           },
           {
             label: 'Batch rank',
-            value: '#33',
-            sub: `of 42 in ${batchCode}`,
+            value: '--',
+            sub: batchCode ? `in ${batchCode}` : 'Not ranked yet',
             icon: Trophy,
             iconBg: 'bg-[#FDEAEA]',
             iconColor: 'text-[#D63B43]',
           },
           {
             label: 'Salesforce records',
-            value: '152',
-            sub: '39 leads created',
+            value: '--',
+            sub: verified ? 'No records synced' : 'Verify Sandbox to unlock',
             icon: Database,
             iconBg: 'bg-[#DFF5F7]',
             iconColor: 'text-[#0C6F7B]',
           },
           {
             label: 'Avg quiz score',
-            value: '77%',
-            sub: '4 modules assessed',
+            value: '--',
+            sub: 'No quizzes assessed yet',
             icon: Target,
             iconBg: 'bg-[#E8F1FF]',
             iconColor: 'text-[#2563EB]',
           },
           {
             label: 'Sandbox login streak',
-            value: '1 days',
-            sub: 'Last Sandbox login yesterday',
+            value: '--',
+            sub: verified ? 'No streak recorded' : 'Verify Sandbox to unlock',
             icon: Zap,
             iconBg: 'bg-[#FEF3C7]',
             iconColor: 'text-[#B45309]',

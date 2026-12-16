@@ -50,7 +50,10 @@ export default function StudentDetailPage() {
           <span className="inline-flex items-center gap-2 flex-wrap">
             <span>{student.studentId}</span>
             <StatusBadge status={student.status} />
-            <VerificationBadge status={student.verificationStatus} />
+            <VerificationBadge
+              status={student.salesforceConnection?.status || student.verificationStatus}
+              label={student.salesforceConnection?.statusLabel}
+            />
           </span>
         }
         actions={
@@ -153,6 +156,46 @@ export default function StudentDetailPage() {
           )}
         </Card>
       </div>
+
+      <Card title="Trailhead Profile" sub="Public Trailblazer metrics synced independently of Salesforce Sandbox verification" className="mt-5">
+        {student.trailheadProfile || student.user?.trailblazerUsername ? (
+          <dl className={KV_CLS}>
+            <dt>Trailblazer</dt>
+            <dd>
+              {student.trailheadProfile?.profileUrl ? (
+                <a
+                  href={student.trailheadProfile.profileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0176d3] font-semibold hover:underline"
+                >
+                  @{student.trailheadProfile?.trailblazerUsername || student.user?.trailblazerUsername}
+                </a>
+              ) : (
+                `@${student.user?.trailblazerUsername}`
+              )}
+            </dd>
+            <dt>Rank</dt>
+            <dd>{student.trailheadProfile?.currentRank || 'Unavailable'}</dd>
+            <dt>Points</dt>
+            <dd>{student.trailheadProfile?.totalPoints != null ? Number(student.trailheadProfile.totalPoints).toLocaleString() : '--'}</dd>
+            <dt>Badges</dt>
+            <dd>{student.trailheadProfile?.totalBadges != null ? student.trailheadProfile.totalBadges : '--'}</dd>
+            <dt>Superbadges</dt>
+            <dd>{student.trailheadProfile?.totalSuperbadges != null ? student.trailheadProfile.totalSuperbadges : '--'}</dd>
+            <dt>Trails Completed</dt>
+            <dd>{student.trailheadProfile?.totalTrailsCompleted != null ? student.trailheadProfile.totalTrailsCompleted : '--'}</dd>
+            <dt>Certifications</dt>
+            <dd>{student.trailheadProfile?.certificationCount ?? 0}</dd>
+          </dl>
+        ) : (
+          <EmptyState
+            title="Trailhead profile unavailable"
+            msg="Student has not linked a Trailblazer username in their Profile yet."
+            icon="award"
+          />
+        )}
+      </Card>
 
       <div className={`${GRID_2} mt-5`}>
         <Card title="Sandbox Assignment History" flush>

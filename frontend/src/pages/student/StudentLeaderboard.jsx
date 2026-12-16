@@ -10,6 +10,8 @@ import LeaderboardFilters from '../../components/student-leaderboard/Leaderboard
 import StudentRankingBanner from '../../components/student-leaderboard/StudentRankingBanner.jsx';
 import TopThreeLeaderboard from '../../components/student-leaderboard/TopThreeLeaderboard.jsx';
 import LeaderboardTable from '../../components/student-leaderboard/LeaderboardTable.jsx';
+import SalesforceVerificationBanner from '../../components/common/SalesforceVerificationBanner.jsx';
+import { isSfVerified } from '../../utils/salesforceVerification.js';
 
 const PAGE_SIZE = 15;
 
@@ -154,6 +156,13 @@ export default function StudentLeaderboard() {
         </div>
       ) : (
         <>
+          {category === 'logins' && data?.salesforceConnection && !isSfVerified(data.salesforceConnection) ? (
+            <SalesforceVerificationBanner
+              connection={data.salesforceConnection}
+              onVerified={() => loadLeaderboard(scope, category)}
+            />
+          ) : null}
+
           <StudentRankingBanner
             currentStudent={currentStudent}
             totalRanked={totalRanked}

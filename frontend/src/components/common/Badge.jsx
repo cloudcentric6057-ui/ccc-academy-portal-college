@@ -31,16 +31,26 @@ export function StatusBadge({ status }) {
   return <Badge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</Badge>;
 }
 
-export function VerificationBadge({ status }) {
+export function VerificationBadge({ status, label }) {
+  const normalized = String(status || 'PENDING').toUpperCase();
   const map = {
     VERIFIED: ['Verified', 'success'],
-    INVITED: ['Invited', 'info'],
-    PENDING: ['Pending', 'warn'],
-    MISMATCH: ['Identity Mismatch', 'danger'],
+    NOT_CONNECTED: ['Not Connected', 'neutral'],
+    PENDING_VERIFICATION: ['Pending Verification', 'warn'],
+    CONNECTION_EXPIRED: ['Connection Expired', 'warn'],
+    EXPIRED: ['Connection Expired', 'warn'],
     REVOKED: ['Revoked', 'danger'],
+    VERIFICATION_FAILED: ['Verification Failed', 'danger'],
+    FAILED: ['Verification Failed', 'danger'],
+    MISMATCH: ['Verification Failed', 'danger'],
+    CONNECTION_ERROR: ['Connection Error', 'danger'],
+    ERROR: ['Connection Error', 'danger'],
+    INVITED: ['Pending Verification', 'warn'],
+    PENDING: ['Pending Verification', 'warn'],
+    CONNECTED: ['Verified', 'success'],
   };
-  const [label, tone] = map[status] || [status || 'Pending', 'neutral'];
-  return <Badge tone={tone}>{label}</Badge>;
+  const [mappedLabel, tone] = map[normalized] || [label || status || 'Not Connected', 'neutral'];
+  return <Badge tone={tone}>{label || mappedLabel}</Badge>;
 }
 
 export function LoginStatusBadge({ status }) {

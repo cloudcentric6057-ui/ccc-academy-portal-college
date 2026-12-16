@@ -1,11 +1,17 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { LoginStatus, OrgKind, RecordStatus } from '@prisma/client';
+import { LoginStatus, OrgKind, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
 import { SalesforceApiService } from '../salesforce-api/salesforce-api.service';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  UNVERIFIED_STUDENT_NOTICE,
+} from '../salesforce-api/salesforce-verification.service';
 import { TrailheadService } from './trailhead.service';
 import { TrailheadProfileService } from '../trailhead/trailhead-profile.service';
+import { StudentSessionsService } from './student-sessions.service';
 
 @Injectable()
 export class DashboardService {
@@ -16,7 +22,67 @@ export class DashboardService {
     private readonly sfApi: SalesforceApiService,
     @Optional() private readonly trailhead?: TrailheadService,
     @Optional() private readonly trailheadProfileService?: TrailheadProfileService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
+    @Optional() private readonly studentSessions?: StudentSessionsService,
   ) {}
+
+  private async resolveStudentVerification(student: any): Promise<SalesforceConnectionStatusDto> {
+    if (this.sfVerification && this.prisma.salesforceOAuthConnection) {
+      return this.sfVerification.resolveForStudent(student.id).catch(() =>
+        this.fallbackVerification(student),
+      );
+    }
+    return this.fallbackVerification(student);
+  }
+
+  private fallbackVerification(student: any): SalesforceConnectionStatusDto {
+    const raw = String(student?.verificationStatus || 'PENDING').toUpperCase();
+    const verified =
+      raw === VerificationStatus.VERIFIED && Boolean(student?.assignedSandboxId);
+    const status = !student?.assignedSandboxId
+      ? 'NOT_CONNECTED'
+      : verified
+      ? 'VERIFIED'
+      : raw === 'REVOKED'
+      ? 'REVOKED'
+      : raw === 'MISMATCH' || raw === 'FAILED'
+      ? 'VERIFICATION_FAILED'
+      : raw === 'EXPIRED'
+      ? 'CONNECTION_EXPIRED'
+      : 'PENDING_VERIFICATION';
+    return {
+      verified,
+      status,
+      statusLabel:
+        status === 'VERIFIED'
+          ? 'Verified'
+          : status === 'REVOKED'
+          ? 'Revoked'
+          : status === 'VERIFICATION_FAILED'
+          ? 'Verification Failed'
+          : status === 'CONNECTION_EXPIRED'
+          ? 'Connection Expired'
+          : status === 'NOT_CONNECTED'
+          ? 'Not Connected'
+          : 'Pending Verification',
+      message: verified ? 'Salesforce Sandbox account is connected and verified.' : UNVERIFIED_STUDENT_NOTICE,
+      studentId: student?.id || null,
+      orgId: student?.assignedSandbox?.orgId || student?.salesforceOrganizationId || null,
+      orgName: student?.assignedSandbox?.name || student?.salesforceSandboxName || null,
+      salesforceUsername: student?.salesforceUsername || null,
+      salesforceEmail: student?.salesforceEmail || null,
+      salesforceUserId: student?.salesforceUserId || null,
+      instanceUrl: student?.assignedSandbox?.instanceUrl || null,
+      environmentType: student?.assignedSandbox?.sandboxType || null,
+      connectionStatus: status,
+      verificationStatus: raw,
+      lastVerifiedAt: null,
+      lastSyncedAt: null,
+      tokenExpiresAt: null,
+      hasRefreshToken: false,
+      errorMessage: verified ? null : UNVERIFIED_STUDENT_NOTICE,
+    };
+  }
 
   async getAdminDashboard() {
     const [
@@ -35,6 +101,7 @@ export class DashboardService {
       failedLogins,
       totalInquiries,
       recentInquiries,
+      allStudentsForVerification,
     ] = await Promise.all([
       this.prisma.college.count({ where: { deletedAt: null } }),
       this.prisma.student.count({ where: { deletedAt: null } }),
@@ -118,7 +185,93 @@ export class DashboardService {
           createdAt: true,
         },
       }),
+      this.prisma.student?.findMany
+        ? this.prisma.student
+            .findMany({
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                userId: true,
+                assignedSandboxId: true,
+                salesforceUsername: true,
+                salesforceEmail: true,
+                salesforceUserId: true,
+                salesforceOrganizationId: true,
+                salesforceSandboxName: true,
+                verificationStatus: true,
+                lastLoginAttemptAt: true,
+                assignedSandbox: {
+                  select: {
+                    id: true,
+                    name: true,
+                    orgId: true,
+                    instanceUrl: true,
+                    orgKind: true,
+                    sandboxType: true,
+                    status: true,
+                  },
+                },
+              },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
     ]);
+
+    const verificationMap =
+      this.sfVerification && allStudentsForVerification.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(allStudentsForVerification)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
+    const sfVerificationSummary = {
+      totalStudents: allStudentsForVerification.length,
+      verifiedCount: 0,
+      notConnectedCount: 0,
+      pendingCount: 0,
+      expiredCount: 0,
+      revokedCount: 0,
+      failedCount: 0,
+      errorCount: 0,
+    };
+    const verifiedBySandbox = new Map<string, number>();
+
+    for (const st of allStudentsForVerification) {
+      const ev = verificationMap.get(st.id) || this.fallbackVerification(st);
+      if (ev.status === 'VERIFIED') {
+        sfVerificationSummary.verifiedCount += 1;
+        if (st.assignedSandboxId) {
+          verifiedBySandbox.set(
+            st.assignedSandboxId,
+            (verifiedBySandbox.get(st.assignedSandboxId) || 0) + 1,
+          );
+        }
+      } else if (ev.status === 'NOT_CONNECTED') sfVerificationSummary.notConnectedCount += 1;
+      else if (ev.status === 'PENDING_VERIFICATION') sfVerificationSummary.pendingCount += 1;
+      else if (ev.status === 'CONNECTION_EXPIRED') sfVerificationSummary.expiredCount += 1;
+      else if (ev.status === 'REVOKED') sfVerificationSummary.revokedCount += 1;
+      else if (ev.status === 'VERIFICATION_FAILED') sfVerificationSummary.failedCount += 1;
+      else if (ev.status === 'CONNECTION_ERROR') sfVerificationSummary.errorCount += 1;
+    }
+
+    const trailheadProfilesForAdmin = this.prisma.studentTrailheadProfile?.findMany
+      ? await this.prisma.studentTrailheadProfile
+          .findMany({
+            select: {
+              totalPoints: true,
+              totalBadges: true,
+              totalSuperbadges: true,
+              totalTrailsCompleted: true,
+            },
+          })
+          .catch(() => [])
+      : [];
+
+    const trailheadSummary = {
+      linkedProfilesCount: trailheadProfilesForAdmin.length,
+      totalPoints: trailheadProfilesForAdmin.reduce((s: number, p: any) => s + Number(p.totalPoints || 0), 0),
+      totalBadges: trailheadProfilesForAdmin.reduce((s: number, p: any) => s + Number(p.totalBadges || 0), 0),
+      totalSuperbadges: trailheadProfilesForAdmin.reduce((s: number, p: any) => s + Number(p.totalSuperbadges || 0), 0),
+      totalTrailsCompleted: trailheadProfilesForAdmin.reduce((s: number, p: any) => s + Number(p.totalTrailsCompleted || 0), 0),
+    };
 
     return {
       totals: {
@@ -131,8 +284,13 @@ export class DashboardService {
         totalSandboxes,
         activeSandboxes,
         totalInquiries,
+        verifiedSalesforceStudents: sfVerificationSummary.verifiedCount,
+        unverifiedSalesforceStudents:
+          sfVerificationSummary.totalStudents - sfVerificationSummary.verifiedCount,
         failedLoginCount: await this.prisma.loginHistory.count({ where: { status: LoginStatus.FAILED } }),
       },
+      salesforceVerificationSummary: sfVerificationSummary,
+      trailheadSummary,
       studentsByCollege: colleges.map((c) => ({
         id: c.id,
         name: c.name,
@@ -154,6 +312,7 @@ export class DashboardService {
         status: s.status,
         capacity: s.capacity,
         count: s._count.assignedStudents,
+        verifiedCount: verifiedBySandbox.get(s.id) || 0,
       })),
       recentLoginActivity: recentLogins,
       failedLoginAttempts: failedLogins,
@@ -191,11 +350,16 @@ export class DashboardService {
     });
     if (!student) throw new NotFoundException('Student profile not found.');
 
+    const salesforceConnection = await this.resolveStudentVerification(student);
+    const correlationId = crypto.randomUUID().slice(0, 12);
+
     let salesforceSummary: any = {
       connected: false,
-      correlationId: crypto.randomUUID().slice(0, 12),
-      tokenStatus: student.assignedSandboxId ? 'PENDING_VERIFICATION' : 'NOT_ASSIGNED',
-      errorCode: null,
+      verified: salesforceConnection.verified,
+      correlationId,
+      tokenStatus: salesforceConnection.status,
+      errorCode: salesforceConnection.verified ? null : salesforceConnection.status,
+      error: salesforceConnection.verified ? undefined : salesforceConnection.message,
       totalObjects: 0,
       customObjectsCount: 0,
       standardObjectsCount: 0,
@@ -206,6 +370,50 @@ export class DashboardService {
       failedModules: {},
     };
 
+    const sessionsSummary = this.studentSessions
+      ? await this.studentSessions.getStudentSessions(user).catch(() => null)
+      : null;
+
+    if (!salesforceConnection.verified) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'STUDENT_DASHBOARD_UNVERIFIED',
+          correlationId,
+          studentId: student.id,
+          studentCode: student.studentId,
+          assignedSandboxId: student.assignedSandboxId,
+          verificationStatus: salesforceConnection.status,
+        }),
+      );
+
+      const [trailheadSummary, perfSnapshot] = await Promise.all([
+        this.trailheadProfileService
+          ? this.trailheadProfileService.getFullProfile(user).catch(() => null)
+          : Promise.resolve(null),
+        this.getStudentPerformance(user, { refresh: false }).catch(() => null),
+      ]);
+
+      return {
+        student,
+        salesforceConnection,
+        salesforceSummary,
+        trailheadSummary,
+        practiceOrgRecords: null,
+        sandboxActivity: null,
+        sessionsSummary,
+        quizzes: perfSnapshot?.quizzes || null,
+        batchRank:
+          perfSnapshot?.batchComparison?.batchRank != null
+            ? {
+                rank: perfSnapshot.batchComparison.batchRank,
+                batchSize: perfSnapshot.batchComparison.batchSize,
+                batchCode: student.batch?.code || null,
+              }
+            : null,
+        leaderboardPreview: perfSnapshot?.leaderboardPreview || [],
+      };
+    }
+
     try {
       const overview = await this.sfApi.getSandboxMetadataOverview(user, false);
       const failureMsgs = Object.values(overview.failedModules || {}).map((m: any) => String(m || ''));
@@ -214,8 +422,9 @@ export class DashboardService {
 
       salesforceSummary = {
         connected: !isExpiredFailure,
-        correlationId: salesforceSummary.correlationId,
-        tokenStatus: isExpiredFailure ? 'EXPIRED' : 'ACTIVE',
+        verified: !isExpiredFailure,
+        correlationId,
+        tokenStatus: isExpiredFailure ? 'CONNECTION_EXPIRED' : 'VERIFIED',
         errorCode: isExpiredFailure ? 'CONNECTION_EXPIRED' : null,
         error: isExpiredFailure
           ? failureMsgs.find((m) => m.toLowerCase().includes('expired')) ||
@@ -237,20 +446,22 @@ export class DashboardService {
     } catch (e: any) {
       const msg = String(e?.message || 'Unable to query Salesforce Sandbox metadata right now.');
       const lower = msg.toLowerCase();
-      let errorCode = 'API_ERROR';
-      if (!student.assignedSandboxId) errorCode = 'NOT_ASSIGNED';
+      let errorCode = 'CONNECTION_ERROR';
+      if (!student.assignedSandboxId) errorCode = 'NOT_CONNECTED';
       else if (lower.includes('expired')) errorCode = 'CONNECTION_EXPIRED';
+      else if (lower.includes('revoked')) errorCode = 'REVOKED';
       else if (lower.includes('not been verified') || lower.includes('verification') || lower.includes('no verified'))
-        errorCode = 'VERIFICATION_PENDING';
-      else if (lower.includes('permission') || lower.includes('insufficient')) errorCode = 'INSUFFICIENT_PERMISSIONS';
-      else if (lower.includes('mismatch') || lower.includes('identity')) errorCode = 'IDENTITY_MISMATCH';
+        errorCode = 'PENDING_VERIFICATION';
+      else if (lower.includes('permission') || lower.includes('insufficient')) errorCode = 'CONNECTION_ERROR';
+      else if (lower.includes('mismatch') || lower.includes('identity')) errorCode = 'VERIFICATION_FAILED';
 
       salesforceSummary.errorCode = errorCode;
+      salesforceSummary.tokenStatus = errorCode;
       salesforceSummary.error = msg;
       this.logger.warn(
         JSON.stringify({
           event: 'STUDENT_DASHBOARD_SANDBOX_UNAVAILABLE',
-          correlationId: salesforceSummary.correlationId,
+          correlationId,
           studentId: student.id,
           studentCode: student.studentId,
           assignedSandboxId: student.assignedSandboxId,
@@ -266,10 +477,78 @@ export class DashboardService {
       ? await this.trailheadProfileService.getFullProfile(user).catch(() => null)
       : null;
 
+    // Practice org object counts from SandboxMetadataCache / student_sf_records setting
+    let practiceOrgRecords: { totalRecords: number; leadsCount: number; items: any[] } | null = null;
+    if (student.assignedSandboxId && this.prisma.sandboxMetadataCache?.findMany) {
+      const [recCaches, customSetting] = await Promise.all([
+        this.prisma.sandboxMetadataCache
+          .findMany({
+            where: { salesforceOrgId: student.assignedSandboxId, moduleKey: { startsWith: 'records:' } },
+            select: { moduleKey: true, payloadJson: true, recordCount: true },
+          })
+          .catch(() => []),
+        this.prisma.systemSetting?.findUnique
+          ? this.prisma.systemSetting
+              .findUnique({ where: { key: `student_sf_records:${student.id}` } })
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      const customObj: Record<string, any> =
+        customSetting?.value && typeof customSetting.value === 'object' ? (customSetting.value as any) : {};
+      const cacheCountMap = new Map<string, number>();
+      for (const c of recCaches) {
+        const apiName = c.moduleKey.replace(/^records:/, '').toLowerCase();
+        const total = typeof (c.payloadJson as any)?.total === 'number' ? (c.payloadJson as any).total : c.recordCount || 0;
+        cacheCountMap.set(apiName, total);
+      }
+      const defs = [
+        { label: 'Leads', apiName: 'Lead', color: '#1A8CFF', showApiName: false },
+        { label: 'Accounts', apiName: 'Account', color: '#7C3AED', showApiName: false },
+        { label: 'Contacts', apiName: 'Contact', color: '#0D9488', showApiName: false },
+        { label: 'Opportunities', apiName: 'Opportunity', color: '#10B981', showApiName: false },
+        { label: 'Cases', apiName: 'Case', color: '#F97316', showApiName: false },
+        { label: 'Campaigns', apiName: 'Campaign', color: '#EC4899', showApiName: false },
+        { label: 'Placement Drive', apiName: 'Placement_Drive__c', color: '#D97706', showApiName: true },
+        { label: 'Alumni Contact', apiName: 'Alumni_Contact__c', color: '#CA8A04', showApiName: true },
+        { label: 'Training Feedback', apiName: 'Training_Feedback__c', color: '#B45309', showApiName: true },
+      ];
+      const hasAnyRecords = recCaches.length > 0 || Object.keys(customObj).length > 0;
+      if (hasAnyRecords) {
+        const items = defs.map((d) => ({
+          ...d,
+          count:
+            typeof customObj[d.apiName] === 'number'
+              ? customObj[d.apiName]
+              : cacheCountMap.get(d.apiName.toLowerCase()) ?? 0,
+        }));
+        practiceOrgRecords = {
+          items,
+          totalRecords: items.reduce((s, i) => s + i.count, 0),
+          leadsCount: items.find((i) => i.apiName === 'Lead')?.count ?? 0,
+        };
+      }
+    }
+
+    const perfSnapshot = await this.getStudentPerformance(user, { refresh: false }).catch(() => null);
+
     return {
       student,
+      salesforceConnection,
       salesforceSummary,
       trailheadSummary,
+      practiceOrgRecords,
+      sandboxActivity: perfSnapshot?.sandboxLogins || null,
+      sessionsSummary,
+      quizzes: perfSnapshot?.quizzes || null,
+      batchRank:
+        perfSnapshot?.batchComparison?.batchRank != null
+          ? {
+              rank: perfSnapshot.batchComparison.batchRank,
+              batchSize: perfSnapshot.batchComparison.batchSize,
+              batchCode: student.batch?.code || null,
+            }
+          : null,
+      leaderboardPreview: perfSnapshot?.leaderboardPreview || [],
     };
   }
 
@@ -282,10 +561,33 @@ export class DashboardService {
         user: { select: { id: true, email: true, fullName: true, trailblazerUsername: true } },
         college: { select: { id: true, name: true, code: true } },
         batch: { select: { id: true, name: true, code: true } },
-        assignedSandbox: { select: { id: true, name: true, orgId: true, instanceUrl: true } },
+        assignedSandbox: {
+          select: {
+            id: true,
+            name: true,
+            orgId: true,
+            instanceUrl: true,
+            orgKind: true,
+            sandboxType: true,
+            status: true,
+          },
+        },
       },
     });
     if (!student) throw new NotFoundException('Student profile not found.');
+
+    const salesforceConnection = await this.resolveStudentVerification(student);
+    const sfVerified = salesforceConnection.verified;
+    const quizSetting = this.prisma.systemSetting?.findUnique
+      ? await this.prisma.systemSetting
+          .findUnique({ where: { key: `student_quizzes:${student.id}` } })
+          .catch(() => null)
+      : null;
+    const quizVal: any = quizSetting?.value && typeof quizSetting.value === 'object' ? quizSetting.value : null;
+    const quizzesPayload = {
+      avgScorePct: typeof quizVal?.avgScorePct === 'number' ? Math.round(quizVal.avgScorePct) : null,
+      assessedModulesCount: typeof quizVal?.assessedModulesCount === 'number' ? quizVal.assessedModulesCount : 0,
+    };
 
     const tz = process.env.APP_TIMEZONE || 'Asia/Kolkata';
     const dayKeyFmt = new Intl.DateTimeFormat('en-CA', {
@@ -331,14 +633,17 @@ export class DashboardService {
     const thirtyDaysCutoff = addDaysToKey(todayKey, -29);
     const thirtyDaysAgoDate = new Date(now.getTime() - 30 * 86400_000);
 
-    const logins = await this.prisma.loginHistory.findMany({
-      where: {
-        status: LoginStatus.SUCCESS,
-        OR: [{ studentId: student.id }, { userId: user.userId }],
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true, createdAt: true, authFlow: true, salesforceOrgId: true },
-    });
+    const logins =
+      sfVerified && this.prisma.loginHistory?.findMany
+        ? await this.prisma.loginHistory.findMany({
+            where: {
+              status: LoginStatus.SUCCESS,
+              OR: [{ studentId: student.id }, { userId: user.userId }],
+            },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, createdAt: true, authFlow: true, salesforceOrgId: true },
+          })
+        : [];
 
     const dailyCounts = new Map<string, number>();
     const weeklyCounts = new Map<string, number>();
@@ -361,6 +666,16 @@ export class DashboardService {
       currentStreakDays += 1;
       streakCursor = addDaysToKey(streakCursor, -1);
     }
+
+    // Last 30 days daily bar series
+    const daily30Days = Array.from({ length: 30 }, (_, idx) => {
+      const date = addDaysToKey(todayKey, idx - 29);
+      return {
+        isoDate: date,
+        date: shortLabelFmt.format(parseDateKeyUtc(date)),
+        logins: dailyCounts.get(date) || 0,
+      };
+    });
 
     // Last 12 weeks bar series
     const currentMondayKey = getWeekMondayKey(todayKey);
@@ -400,31 +715,72 @@ export class DashboardService {
           recentBadges: [],
         };
 
-    // Batch comparison & ranking computed dynamically from batch peers in DB
+    // Batch comparison & ranking computed dynamically across VERIFIED batch peers only
     let batchSize = 0;
     let batchRank: number | null = null;
     let batchAvgLogins30d: number | null = null;
     let batchAvgTrailheadPoints: number | null = null;
+    let leaderboardPreview: Array<{
+      rank: number;
+      studentId: string;
+      initials: string;
+      name: string;
+      sub: string;
+      points: number;
+      isCurrentUser: boolean;
+    }> = [];
 
-    if (student.batchId && this.prisma.student?.findMany) {
-      const batchPeers = await this.prisma.student.findMany({
-        where: { batchId: student.batchId, deletedAt: null },
+    const studentBatchId = student.batchId || student.batch?.id || null;
+    if (studentBatchId && this.prisma.student?.findMany) {
+      const allBatchPeers = await this.prisma.student.findMany({
+        where: { batchId: studentBatchId, deletedAt: null },
         select: {
           id: true,
           userId: true,
+          fullName: true,
+          assignedSandboxId: true,
+          salesforceUsername: true,
+          salesforceEmail: true,
+          salesforceUserId: true,
+          salesforceOrganizationId: true,
+          salesforceSandboxName: true,
+          verificationStatus: true,
+          lastLoginAttemptAt: true,
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           user: { select: { trailblazerUsername: true } },
         },
       });
+      const peerVerificationMap =
+        this.sfVerification && allBatchPeers.length > 0
+          ? await this.sfVerification.batchEvaluateStudents(allBatchPeers)
+          : new Map<string, SalesforceConnectionStatusDto>();
+
+      const verifiedBatchPeers = allBatchPeers.filter((p) => {
+        const ev = peerVerificationMap.get(p.id);
+        if (ev) return ev.verified;
+        return p.verificationStatus === VerificationStatus.VERIFIED && Boolean(p.assignedSandboxId);
+      });
+      const batchPeers = allBatchPeers;
       batchSize = batchPeers.length;
 
       if (batchSize > 0) {
         const peerLoginCounts = new Map<string, number>();
-        if (this.prisma.loginHistory?.groupBy) {
+        if (sfVerified && verifiedBatchPeers.length > 0 && this.prisma.loginHistory?.groupBy) {
           const grouped = await this.prisma.loginHistory
             .groupBy({
               by: ['studentId'],
               where: {
-                studentId: { in: batchPeers.map((p) => p.id) },
+                studentId: { in: verifiedBatchPeers.map((p) => p.id) },
                 status: LoginStatus.SUCCESS,
                 createdAt: { gte: thirtyDaysAgoDate },
               },
@@ -434,16 +790,20 @@ export class DashboardService {
           for (const g of grouped) {
             if (g.studentId) peerLoginCounts.set(g.studentId, g._count._all);
           }
+          peerLoginCounts.set(student.id, Math.max(peerLoginCounts.get(student.id) || 0, last30DaysLogins));
+          const totalBatchLogins = verifiedBatchPeers.reduce(
+            (acc, p) => acc + (peerLoginCounts.get(p.id) || 0),
+            0,
+          );
+          batchAvgLogins30d = Math.round((totalBatchLogins / verifiedBatchPeers.length) * 10) / 10;
         }
-        peerLoginCounts.set(student.id, Math.max(peerLoginCounts.get(student.id) || 0, last30DaysLogins));
 
-        const totalBatchLogins = batchPeers.reduce((acc, p) => acc + (peerLoginCounts.get(p.id) || 0), 0);
-        batchAvgLogins30d = Math.round((totalBatchLogins / batchSize) * 10) / 10;
-
-        // Fetch cached/live Trailhead points for peers that have trailblazerUsername configured
+        // Fetch cached/live Trailhead points for ALL peers with trailblazerUsername (independent of Sandbox verification)
         const peerPoints = new Map<string, number>();
+        const peerRanks = new Map<string, string>();
         if (trailheadData.points !== null) {
           peerPoints.set(student.id, trailheadData.points);
+          if (trailheadData.rankTitle) peerRanks.set(student.id, trailheadData.rankTitle);
         }
         if (this.trailhead) {
           const peersWithTb = batchPeers
@@ -455,6 +815,7 @@ export class DashboardService {
           settledPeers.forEach((res, idx) => {
             if (res.status === 'fulfilled' && res.value.points !== null) {
               peerPoints.set(peersWithTb[idx].id, res.value.points);
+              if (res.value.rankTitle) peerRanks.set(peersWithTb[idx].id, res.value.rankTitle);
             }
           });
         }
@@ -471,6 +832,30 @@ export class DashboardService {
         });
         const idx = ranked.findIndex((p) => p.id === student.id);
         batchRank = idx >= 0 ? idx + 1 : null;
+
+        const batchCodeLabel = student.batch?.code || 'Batch';
+        const formatPeer = (p: any, rIdx: number) => {
+          const parts = String(p.fullName || 'Student').trim().split(/\s+/).filter(Boolean);
+          const ini =
+            parts.length >= 2
+              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+              : (parts[0] || 'ST').slice(0, 2).toUpperCase();
+          return {
+            rank: rIdx + 1,
+            studentId: p.id,
+            initials: ini,
+            name: p.fullName || student.fullName,
+            sub: `${batchCodeLabel} · ${peerRanks.get(p.id) || 'Explorer'}`,
+            points: peerPoints.get(p.id) ?? 0,
+            isCurrentUser: p.id === student.id,
+          };
+        };
+
+        const topEntries = ranked.slice(0, 3).map((p, rIdx) => formatPeer(p, rIdx));
+        if (idx >= 3) {
+          topEntries.push(formatPeer(ranked[idx], idx));
+        }
+        leaderboardPreview = topEntries;
       }
     }
 
@@ -519,14 +904,18 @@ export class DashboardService {
         college: student.college,
         assignedSandbox: student.assignedSandbox,
       },
+      verified: sfVerified,
+      salesforceConnection,
       sandboxLogins: {
-        total: logins.length,
-        last7Days: last7DaysLogins,
-        last30Days: last30DaysLogins,
-        currentStreakDays,
-        lastLoginAt: logins.length ? logins[logins.length - 1].createdAt.toISOString() : null,
-        weekly: weeklySandboxLogins,
-        heatmap90Days,
+        verified: sfVerified,
+        total: sfVerified ? logins.length : null,
+        last7Days: sfVerified ? last7DaysLogins : null,
+        last30Days: sfVerified ? last30DaysLogins : null,
+        currentStreakDays: sfVerified ? currentStreakDays : null,
+        lastLoginAt: sfVerified && logins.length ? logins[logins.length - 1].createdAt.toISOString() : null,
+        daily30Days: sfVerified ? daily30Days : [],
+        weekly: sfVerified ? weeklySandboxLogins : [],
+        heatmap90Days: sfVerified ? heatmap90Days : [],
       },
       trailhead: trailheadData,
       batchComparison: {
@@ -538,8 +927,8 @@ export class DashboardService {
           batchAvg: batchAvgTrailheadPoints,
         },
         sandboxLogins30d: {
-          student: last30DaysLogins,
-          batchAvg: batchAvgLogins30d,
+          student: sfVerified ? last30DaysLogins : null,
+          batchAvg: sfVerified ? batchAvgLogins30d : null,
         },
         attendancePct: {
           student: null,
@@ -547,10 +936,8 @@ export class DashboardService {
         },
       },
       pointsTrend,
-      quizzes: {
-        avgScorePct: null,
-        assessedModulesCount: 0,
-      },
+      leaderboardPreview,
+      quizzes: quizzesPayload,
       generatedAt: now.toISOString(),
     };
   }

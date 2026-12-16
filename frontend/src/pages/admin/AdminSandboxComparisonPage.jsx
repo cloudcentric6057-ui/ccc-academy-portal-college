@@ -4,7 +4,7 @@ import { adminSalesforceService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import Card from '../../components/common/Card.jsx';
-import Badge from '../../components/common/Badge.jsx';
+import Badge, { VerificationBadge } from '../../components/common/Badge.jsx';
 import Tabs from '../../components/common/Tabs.jsx';
 import Icon from '../../components/common/Icon.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
@@ -368,13 +368,21 @@ export default function AdminSandboxComparisonPage() {
                         <div className="font-mono text-[11px] text-[#4d595e]">{st.orgId || '—'}</div>
                       </td>
                       <td className={TD_CLS}>
-                        <Badge tone={st.connectionStatus === 'CONNECTED' ? 'green' : st.connectionStatus === 'FAILED' ? 'red' : 'orange'}>
-                          {st.connectionStatus}
-                        </Badge>
+                        <VerificationBadge
+                          status={st.salesforceVerificationStatus || st.connectionStatus}
+                          label={st.salesforceVerificationLabel}
+                        />
+                        {st.verificationError ? (
+                          <div className="text-[10.5px] text-[#b4232a] mt-0.5 max-w-[180px] truncate" title={st.verificationError}>
+                            {st.verificationError}
+                          </div>
+                        ) : null}
                       </td>
                       {cols.map(([key]) => (
                         <td key={key} className={`${TD_CLS} text-right font-mono text-[12.5px] tabular-nums`}>
-                          {st.counts?.[key] ?? 0}
+                          {st.salesforceVerified === false || !st.counts
+                            ? '--'
+                            : st.counts?.[key] ?? 0}
                         </td>
                       ))}
                       <td className={TD_CLS}>

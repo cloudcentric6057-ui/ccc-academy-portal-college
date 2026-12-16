@@ -80,11 +80,66 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className={`${GRID_4} mt-5`}>
-        <KpiCard icon="check" tone="green" label="Active Students" value={t.activeStudents} />
+        <KpiCard
+          icon="check"
+          tone="green"
+          label="Verified SF Accounts"
+          value={t.verifiedSalesforceStudents ?? 0}
+          sub={`${t.unverifiedSalesforceStudents ?? 0} unverified`}
+        />
+        <KpiCard icon="users" tone="blue" label="Active Students" value={t.activeStudents} />
         <KpiCard icon="lock" tone="orange" label="Inactive Students" value={t.inactiveStudents} />
-        <KpiCard icon="zap" tone="blue" label="Active Sandbox Orgs" value={t.activeSandboxes} />
         <KpiCard icon="alert" tone="red" label="Failed Login Attempts" value={t.failedLoginCount} />
       </div>
+
+      {data.salesforceVerificationSummary ? (
+        <div className="mt-5">
+          <Card
+            title="Salesforce Sandbox Verification Health"
+            sub="Only connected & verified student Sandboxes contribute to Salesforce analytics"
+            actions={
+              <Link className={btnClass('ghost', { sm: true })} to="/admin/sandbox-monitoring">
+                Inspect Monitoring
+              </Link>
+            }
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+              {[
+                { label: 'Verified', val: data.salesforceVerificationSummary.verifiedCount ?? 0, tone: 'green' },
+                { label: 'Pending', val: data.salesforceVerificationSummary.pendingCount ?? 0, tone: 'orange' },
+                { label: 'Not Connected', val: data.salesforceVerificationSummary.notConnectedCount ?? 0, tone: 'neutral' },
+                { label: 'Expired', val: data.salesforceVerificationSummary.expiredCount ?? 0, tone: 'orange' },
+                { label: 'Revoked', val: data.salesforceVerificationSummary.revokedCount ?? 0, tone: 'red' },
+                { label: 'Failed', val: data.salesforceVerificationSummary.failedCount ?? 0, tone: 'red' },
+                { label: 'Error', val: data.salesforceVerificationSummary.errorCount ?? 0, tone: 'red' },
+              ].map((item) => (
+                <div key={item.label} className="rounded-[12px] border border-[#e7eef2] bg-[#f8fbfd] px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone={item.tone} plain>{item.label}</Badge>
+                    <span className="text-[18px] font-extrabold text-[#1b2124] tabular-nums">{item.val}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      ) : null}
+
+      {data.trailheadSummary ? (
+        <div className="mt-5">
+          <Card
+            title="Trailhead Learning Overview (All Students)"
+            sub="Public Trailblazer metrics synced independently of Salesforce Sandbox verification"
+          >
+            <div className={GRID_4}>
+              <KpiCard icon="users" tone="purple" label="Linked Trailhead Profiles" value={data.trailheadSummary.linkedProfilesCount ?? 0} />
+              <KpiCard icon="award" tone="blue" label="Total Trailhead Points" value={(data.trailheadSummary.totalPoints ?? 0).toLocaleString()} />
+              <KpiCard icon="check" tone="green" label="Total Badges Earned" value={(data.trailheadSummary.totalBadges ?? 0).toLocaleString()} />
+              <KpiCard icon="zap" tone="orange" label="Total Superbadges" value={(data.trailheadSummary.totalSuperbadges ?? 0).toLocaleString()} />
+            </div>
+          </Card>
+        </div>
+      ) : null}
 
       <div className={`${GRID_2} mt-5`}>
         <Card
@@ -131,7 +186,7 @@ export default function AdminDashboardPage() {
               />
               <Legend
                 items={data.studentsBySandbox.map((s, i) => ({
-                  label: s.name,
+                  label: `${s.name} (${s.verifiedCount ?? 0} verified)`,
                   color: CHART_COLORS[i % CHART_COLORS.length],
                   value: s.count,
                 }))}

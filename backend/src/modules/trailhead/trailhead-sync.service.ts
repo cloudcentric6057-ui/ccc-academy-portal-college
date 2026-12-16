@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import { SalesforceVerificationService } from '../salesforce-api/salesforce-verification.service';
 import { TrailheadProfileService } from './trailhead-profile.service';
 import { fetchPublicTrailheadProfile } from './trailhead-public.client';
 import { persistTrailheadSyncPayload } from './trailhead-persistence.helper';
@@ -56,6 +57,7 @@ export class TrailheadSyncService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly profileService: TrailheadProfileService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   async syncTrailheadData(

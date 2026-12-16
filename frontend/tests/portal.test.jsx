@@ -30,6 +30,12 @@ import CertificateVerificationPage from '../src/pages/public/CertificateVerifica
 import MySalesforceData from '../src/pages/student/MySalesforceData.jsx';
 import AdminSandboxMonitoringPage from '../src/pages/admin/AdminSandboxMonitoringPage.jsx';
 import AdminDashboardPage from '../src/pages/admin/AdminDashboardPage.jsx';
+import AdminLeaderboardPage from '../src/pages/admin/AdminLeaderboardPage.jsx';
+import AdminTrailheadPage from '../src/pages/admin/AdminTrailheadPage.jsx';
+import AdminReportsPage from '../src/pages/admin/ReportsPage.jsx';
+import AdminStudentsPage from '../src/pages/admin/StudentsPage.jsx';
+import AdminCollegesPage from '../src/pages/admin/CollegesPage.jsx';
+import AdminBatchesPage from '../src/pages/admin/BatchesPage.jsx';
 import CoordinatorStudentsPage from '../src/components/coordinator/students/StudentsPage.jsx';
 import CoordinatorStudentDetailsPage from '../src/components/coordinator/students/details/StudentDetailsPage.jsx';
 import InquiriesPage from '../src/pages/admin/InquiriesPage.jsx';
@@ -121,6 +127,21 @@ const mockCoordinatorSessionsList = vi.fn();
 const mockCoordinatorSessionsDetail = vi.fn();
 const mockCoordinatorSessionsUpdate = vi.fn();
 const mockCoordinatorLeaderboardGet = vi.fn();
+const mockAdminLeaderboardGet = vi.fn();
+const mockAdminLeaderboardExportCsv = vi.fn();
+const mockAdminTrailheadGet = vi.fn();
+const mockAdminTrailheadRefresh = vi.fn();
+const mockAdminTrailheadExportCsv = vi.fn();
+const mockAdminReportsOverview = vi.fn();
+const mockAdminReportsDownload = vi.fn();
+const mockAdminStudentsList = vi.fn();
+const mockAdminStudentsFilters = vi.fn();
+const mockAdminStudentsExportCsv = vi.fn();
+const mockAdminSessionsList = vi.fn();
+const mockAdminSessionsCreate = vi.fn();
+const mockAdminSessionsDetail = vi.fn();
+const mockAdminSessionsUpdate = vi.fn();
+const mockAdminSessionsExportCsv = vi.fn();
 const mockCoordinatorTrailheadGet = vi.fn();
 const mockCoordinatorTrailheadRefresh = vi.fn();
 const mockCoordinatorReportsOverview = vi.fn();
@@ -190,10 +211,68 @@ vi.mock('../src/services/coordinatorSessionsService.js', () => ({
   },
 }));
 
+vi.mock('../src/services/adminSessionsService.js', () => ({
+  adminSessionsService: {
+    list: (...args) => mockAdminSessionsList(...args),
+    createSession: (...args) => mockAdminSessionsCreate(...args),
+    getDetail: (...args) => mockAdminSessionsDetail(...args),
+    updateSession: (...args) => mockAdminSessionsUpdate(...args),
+    exportCsvBlob: (...args) => mockAdminSessionsExportCsv(...args),
+  },
+}));
+
 vi.mock('../src/services/coordinatorLeaderboardService.js', () => ({
   coordinatorLeaderboardService: {
     getLeaderboard: (...args) => mockCoordinatorLeaderboardGet(...args),
     exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+}));
+
+vi.mock('../src/services/adminLeaderboardService.js', () => ({
+  adminLeaderboardService: {
+    getLeaderboard: (...args) => mockAdminLeaderboardGet(...args),
+    exportCsvBlob: (...args) => mockAdminLeaderboardExportCsv(...args),
+  },
+}));
+
+vi.mock('../src/services/adminTrailheadService.js', () => ({
+  adminTrailheadService: {
+    getOverview: (...args) => mockAdminTrailheadGet(...args),
+    refreshFromSalesforce: (...args) => mockAdminTrailheadRefresh(...args),
+    exportCsvBlob: (...args) => mockAdminTrailheadExportCsv(...args),
+  },
+}));
+
+vi.mock('../src/services/adminReportsService.js', () => ({
+  adminReportsService: {
+    getOverview: (...args) => mockAdminReportsOverview(...args),
+    downloadCsvBlob: (...args) => mockAdminReportsDownload(...args),
+  },
+}));
+
+vi.mock('../src/services/adminStudentsService.js', () => ({
+  adminStudentsService: {
+    list: (...args) => mockAdminStudentsList(...args),
+    getFilters: (...args) => mockAdminStudentsFilters(...args),
+    exportCsvBlob: (...args) => mockAdminStudentsExportCsv(...args),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    syncSalesforce: vi.fn().mockResolvedValue({ syncedCount: 1, skippedCount: 0, failedCount: 0, results: [] }),
+    downloadTemplateBlob: vi.fn().mockResolvedValue(new Blob(['csv'])),
+  },
+  adminStudentDetailsService: {
+    getProfile: vi.fn(),
+    getStatistics: vi.fn(),
+    getTrailhead: vi.fn(),
+    getSandboxActivity: vi.fn(),
+    getTrailheadTrend: vi.fn(),
+    getSalesforceRecords: vi.fn(),
+    getSalesforceMetadata: vi.fn(),
+    getAttendance: vi.fn(),
+    syncSalesforce: vi.fn(),
+    updateCertification: vi.fn(),
+    updateCertificateStatus: vi.fn(),
   },
 }));
 
@@ -230,7 +309,42 @@ vi.mock('../src/services/portal.service.js', () => ({
   },
   collegesService: {
     options: (...args) => mockCollegesOptions(...args),
-    list: vi.fn().mockResolvedValue({ items: [{ id: 'col-1', code: 'COEP', name: 'COEP Tech' }] }),
+    list: vi.fn().mockResolvedValue({
+      items: [
+        {
+          id: 'col-1',
+          code: 'SRM-CHN',
+          name: 'SRM Institute of Science & Technology',
+          campusName: 'Chennai Campus',
+          city: 'Chennai',
+          state: 'Tamil Nadu',
+          country: 'India',
+          locationLabel: 'Chennai, Tamil Nadu',
+          managerName: 'Dr. Priya Nair',
+          managerEmail: 'priya.nair@srmist.edu.in',
+          contactNumber: '+91 9876543210',
+          batchesCount: 3,
+          studentsCount: 126,
+          weeklyActivePct: 97,
+          avgAttendancePct: 89,
+          status: 'ACTIVE',
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 12,
+      pages: 1,
+      statistics: {
+        totalColleges: 5,
+        totalBatches: 10,
+        totalStudents: 382,
+        totalManagers: 5,
+      },
+    }),
+    create: vi.fn().mockResolvedValue({ id: 'col-new', code: 'KIIT-BBS', name: 'KIIT University' }),
+    update: vi.fn().mockResolvedValue({ id: 'col-1', code: 'SRM-CHN' }),
+    remove: vi.fn().mockResolvedValue({ deleted: true }),
+    exportCsvBlob: vi.fn().mockResolvedValue(new Blob(['College Name\n'], { type: 'text/csv' })),
   },
   trainersService: {
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pages: 1, limit: 12 }),
@@ -838,8 +952,56 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
         },
         loginHistory: [{ id: 'log-1', createdAt: '2026-12-02T10:00:00Z', authFlow: 'STUDENT_PASSWORD', status: 'SUCCESS' }],
       },
+      salesforceConnection: {
+        verified: true,
+        status: 'VERIFIED',
+        statusLabel: 'Verified',
+        message: 'Salesforce Sandbox connected and verified.',
+      },
+      trailheadSummary: {
+        connected: true,
+        profile: {
+          trailblazerUsername: 'aman_sf',
+          totalPoints: 2315,
+          totalBadges: 20,
+          totalTrailsCompleted: 2,
+          totalSuperbadges: 0,
+          currentRank: 'Hiker',
+        },
+        rankProgress: { currentRank: 'Hiker' },
+      },
+      practiceOrgRecords: {
+        totalRecords: 152,
+        leadsCount: 39,
+        items: [
+          { label: 'Leads', apiName: 'Lead', count: 39, color: '#1A8CFF', showApiName: false },
+          { label: 'Placement Drive', apiName: 'Placement_Drive__c', count: 6, color: '#D97706', showApiName: true },
+          { label: 'Alumni Contact', apiName: 'Alumni_Contact__c', count: 11, color: '#CA8A04', showApiName: true },
+          { label: 'Training Feedback', apiName: 'Training_Feedback__c', count: 21, color: '#B45309', showApiName: true },
+        ],
+      },
+      sandboxActivity: {
+        total: 26,
+        last30Days: 17,
+        currentStreakDays: 1,
+        daily30Days: [{ date: '9 Nov', logins: 1 }, { date: '10 Nov', logins: 2 }],
+      },
+      sessionsSummary: {
+        summary: { totalSessions: 45, completedSessions: 28, upcomingSessions: 17, attendancePct: 81 },
+        nextSession: { id: '29', sessionNumber: 29, title: 'Connecting & shaping data', sessionDate: '2026-12-09T07:00:00Z', timeLabel: '7:00 AM–9:00 AM', trainerName: 'Karthik Raman', status: 'UPCOMING' },
+        sessions: [
+          { id: '29', sessionNumber: 29, title: 'Connecting & shaping data', sessionDate: '2026-12-09T07:00:00Z', timeLabel: '7:00 AM–9:00 AM', trainerName: 'Karthik Raman', status: 'UPCOMING' },
+          { id: '30', sessionNumber: 30, title: 'Calculated fields', sessionDate: '2026-12-10T07:00:00Z', timeLabel: '7:00 AM–9:00 AM', trainerName: 'Karthik Raman', status: 'UPCOMING' },
+        ],
+      },
+      quizzes: { avgScorePct: 77, assessedModulesCount: 4 },
+      batchRank: { rank: 33, batchSize: 42, batchCode: 'SRM-CHN-B1' },
+      leaderboardPreview: [
+        { rank: 1, initials: 'SC', fullName: 'Sneha Chatterjee', batchCode: 'SRM-CHN-B1', trailheadRank: 'Explorer', trailheadPoints: 3860 },
+      ],
       salesforceSummary: {
         connected: true,
+        verified: true,
         source: 'LIVE',
         syncStatus: 'SUCCESS',
         syncedAt: '2026-12-02T10:05:00Z',
@@ -975,7 +1137,8 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     // Re-render dashboard and verify clicking View all redirects directly to /student/leaderboard (no modal)
     vi.mocked(dashboardService.student).mockResolvedValueOnce({
       student: { studentId: 'STU90001', fullName: 'Aman Singh', batch: { code: 'SRM-CHN-B1' } },
-      salesforceSummary: { connected: true, counts: {} },
+      salesforceConnection: { verified: true, status: 'VERIFIED', statusLabel: 'Verified' },
+      salesforceSummary: { connected: true, verified: true, counts: {} },
     });
     await act(async () => {
       root.render(
@@ -997,14 +1160,26 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).toContain('Redirected Leaderboard Tab');
     expect(container.textContent).not.toContain('Batch Leaderboard ·');
 
-    // Disconnected state preserves OAuth PKCE actions
+    // Disconnected state preserves OAuth PKCE actions & hides dummy Salesforce/Trailhead numbers
     await act(async () => {
       root.unmount();
     });
     root = createRoot(container);
     vi.mocked(dashboardService.student).mockResolvedValueOnce({
       student: { studentId: 'STU90001', fullName: 'Aarav Sharma', batch: { code: 'SRM-CHN-B1' } },
-      salesforceSummary: { connected: false, errorCode: 'VERIFICATION_PENDING' },
+      salesforceConnection: {
+        verified: false,
+        status: 'PENDING_VERIFICATION',
+        statusLabel: 'Pending Verification',
+        message: 'Your Salesforce Sandbox account has not been verified yet. Please connect and verify your Salesforce account to access your Salesforce performance data.',
+      },
+      salesforceSummary: { connected: false, verified: false, errorCode: 'PENDING_VERIFICATION' },
+      trailheadSummary: null,
+      practiceOrgRecords: null,
+      sandboxActivity: null,
+      sessionsSummary: { summary: { totalSessions: 10, completedSessions: 4, attendancePct: 80 }, sessions: [] },
+      batchRank: null,
+      leaderboardPreview: [],
     });
     await act(async () => {
       root.render(
@@ -1017,8 +1192,14 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
         </MemoryRouter>,
       );
     });
+    expect(container.textContent).toContain('Your Salesforce Sandbox account has not been verified yet.');
     expect(container.textContent).toContain('Connect via Salesforce PKCE');
     expect(container.textContent).toContain('Verify Sandbox Identity');
+    expect(container.textContent).toContain('80%');
+    expect(container.textContent).not.toContain('2,315');
+    expect(container.textContent).not.toContain('3,860');
+    expect(container.textContent).not.toContain('Placement_Drive__c');
+    expect(container.textContent).not.toContain('1707');
   });
 
   it('renders AdminSandboxMonitoringPage with student-wise Sandbox telemetry and links', async () => {
@@ -1616,18 +1797,36 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
           orgId: '00DHZHZQQJHTJUHCW1',
           instanceUrl: 'https://cc-practice.my.salesforce.com',
         },
+        verificationStatus: 'VERIFIED',
+      },
+      salesforceConnection: {
+        verified: true,
+        status: 'VERIFIED',
+        statusLabel: 'Verified',
+        orgId: '00DHZHZQQJHTJUHCW1',
+        salesforceUsername: 'aarav.sharma.tbiz@cc-practice.org',
+        salesforceUserId: '005DVB5TKK5VG78YBG',
+        instanceUrl: 'https://cc-practice.my.salesforce.com',
       },
       salesforceSummary: {
         connected: true,
+        verified: true,
         source: 'CACHE',
         syncedAt: new Date(Date.now() - 3600_000).toISOString(),
-        counts: { flows: 4, permissionSets: 3 },
+        counts: { customObjects: 6, flows: 4, permissionSets: 3, customTabs: 5 },
       },
     });
     mockQueryRecords.mockImplementation(async (apiName) => {
       if (apiName === 'Lead') return { total: 36 };
       if (apiName === 'Account') return { total: 12 };
-      throw new Error('optional custom object');
+      if (apiName === 'Contact') return { total: 24 };
+      if (apiName === 'Opportunity') return { total: 10 };
+      if (apiName === 'Case') return { total: 16 };
+      if (apiName === 'Campaign') return { total: 4 };
+      if (apiName === 'Placement_Drive__c') return { total: 10 };
+      if (apiName === 'Alumni_Contact__c') return { total: 12 };
+      if (apiName === 'Training_Feedback__c') return { total: 27 };
+      return { total: 0 };
     });
     mockSalesforceSync.mockResolvedValueOnce({
       source: 'LIVE',
@@ -1661,7 +1860,7 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
 
       // Practice org card
       expect(container.textContent).toContain('Practice org');
-      expect(container.textContent).toContain('Synced');
+      expect(container.textContent).toContain('Verified');
       expect(container.textContent).toContain('aarav.sharma.tbiz@cc-practice.org');
       expect(container.textContent).toContain('00DHZHZQQJHTJUHCW1');
       expect(container.textContent).toContain('005DVB5TKK5VG78YBG');
@@ -3806,5 +4005,709 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       confirmNewPassword: 'NewPass123',
     });
     expect(container.textContent).toContain('Password updated successfully.');
+  });
+
+  it('hides all Salesforce/Trailhead numbers on MySalesforceData when Sandbox is NOT verified', async () => {
+    vi.mocked(dashboardService.student).mockResolvedValueOnce({
+      student: {
+        studentId: 'STU90002',
+        fullName: 'Unverified Student',
+        verificationStatus: 'NOT_CONNECTED',
+      },
+      salesforceConnection: {
+        verified: false,
+        status: 'NOT_CONNECTED',
+        statusLabel: 'Not Connected',
+        message:
+          'Your Salesforce Sandbox account has not been verified yet. Please connect and verify your Salesforce account to access your Salesforce performance data.',
+      },
+      salesforceSummary: { connected: false, verified: false, counts: null },
+      practiceOrgRecords: null,
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/student/salesforce-data']}>
+          <MySalesforceData />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Your Salesforce Sandbox account has not been verified yet.');
+    expect(container.textContent).toContain('Verify Sandbox Identity');
+    expect(container.textContent).toContain('Connect via Salesforce PKCE');
+    expect(container.textContent).toContain('Sandbox verification required');
+    expect(container.textContent).toContain('Org build progress locked');
+    expect(container.textContent).not.toContain('49');
+    expect(container.textContent).not.toContain('33');
+    expect(container.textContent).not.toContain('aarav.sharma.tbiz@cc-practice.org');
+  });
+
+  it('shows Salesforce Verification Health breakdown on AdminDashboardPage', async () => {
+    mockAdminDashboard.mockResolvedValueOnce({
+      totals: {
+        totalColleges: 2,
+        totalStudents: 10,
+        activeStudents: 9,
+        inactiveStudents: 1,
+        totalTrainers: 2,
+        totalCoordinators: 2,
+        totalSandboxes: 3,
+        activeSandboxes: 3,
+        totalInquiries: 1,
+        verifiedSalesforceStudents: 4,
+        unverifiedSalesforceStudents: 6,
+        failedLoginCount: 1,
+      },
+      salesforceVerificationSummary: {
+        totalStudents: 10,
+        verifiedCount: 4,
+        pendingCount: 2,
+        notConnectedCount: 1,
+        expiredCount: 1,
+        revokedCount: 1,
+        failedCount: 1,
+        errorCount: 0,
+      },
+      trailheadSummary: {
+        linkedProfilesCount: 8,
+        totalPoints: 42500,
+        totalBadges: 310,
+        totalSuperbadges: 12,
+        totalTrailsCompleted: 28,
+      },
+      studentsByCollege: [],
+      studentsBySandbox: [],
+      studentsByBatch: [],
+      recentLoginActivity: [],
+      failedLoginAttempts: [],
+      recentInquiries: [],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <AdminDashboardPage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Verified SF Accounts');
+    expect(container.textContent).toContain('6 unverified');
+    expect(container.textContent).toContain('Salesforce Sandbox Verification Health');
+    expect(container.textContent).toContain('Expired');
+    expect(container.textContent).toContain('Revoked');
+    expect(container.textContent).toContain('Trailhead Learning Overview (All Students)');
+    expect(container.textContent).toContain('42,500');
+  });
+
+  it('shows Trailhead points, rank, and badges on StudentDashboardPage even when Salesforce Sandbox is unverified', async () => {
+    vi.mocked(dashboardService.student).mockResolvedValueOnce({
+      student: { studentId: 'STU90099', fullName: 'Rohan Mehta', batch: { code: 'SRM-CHN-B1' } },
+      salesforceConnection: {
+        verified: false,
+        status: 'PENDING_VERIFICATION',
+        statusLabel: 'Pending Verification',
+        message:
+          'Your Salesforce Sandbox account has not been verified yet. Please connect and verify your Salesforce account to access your Salesforce performance data.',
+      },
+      salesforceSummary: { connected: false, verified: false, counts: null },
+      trailheadSummary: {
+        connected: true,
+        profile: {
+          trailblazerUsername: 'rkashyap83',
+          currentRank: 'Ranger',
+          totalPoints: 51375,
+          totalBadges: 113,
+          totalTrailsCompleted: 8,
+          totalSuperbadges: 0,
+        },
+        rankProgress: { currentRank: 'Ranger' },
+      },
+      practiceOrgRecords: null,
+      sandboxActivity: null,
+      sessionsSummary: { summary: { totalSessions: 10, completedSessions: 5, attendancePct: 85 }, sessions: [] },
+      batchRank: { rank: 2, batchSize: 12, batchCode: 'SRM-CHN-B1' },
+      leaderboardPreview: [
+        { rank: 1, initials: 'RM', fullName: 'Rohan Mehta', batchCode: 'SRM-CHN-B1', trailheadRank: 'Ranger', trailheadPoints: 51375, isCurrentUser: true },
+      ],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/student/dashboard']}>
+          <StudentDashboardPage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('51,375');
+    expect(container.textContent).toContain('113');
+    expect(container.textContent).toContain('Ranger rank');
+    expect(container.textContent).toContain('#2');
+    expect(container.textContent).toContain('Your Salesforce Sandbox account has not been verified yet.');
+    expect(container.textContent).toContain('Sandbox login activity locked');
+    expect(container.textContent).toContain('Practice org data locked');
+    expect(container.textContent).toContain('Org metadata locked');
+  });
+
+  it('renders AdminLeaderboardPage with metric tabs, college/batch filters, podium, 15/page table, N/A fallbacks, search, and CSV export', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'SUPER_ADMIN';
+
+    const items = Array.from({ length: 15 }, (_, idx) => ({
+      rank: idx + 1,
+      studentId: `adm-stu-${idx + 1}`,
+      fullName:
+        idx === 0
+          ? 'Reyansh Menon'
+          : idx === 1
+            ? 'Riya Iyer'
+            : idx === 2
+              ? 'Nisha Verma'
+              : `Learner ${idx + 1}`,
+      initials: idx === 0 ? 'RM' : idx === 1 ? 'RI' : idx === 2 ? 'NV' : `L${idx + 1}`,
+      email: `learner${idx + 1}@srmist.edu.in`,
+      collegeId: 'col-1',
+      collegeCode: 'SRM',
+      collegeName: 'SRM Institute',
+      batchCode: 'SRM-CHN-B1',
+      trailheadRank: idx === 14 ? null : idx < 5 ? 'Explorer' : 'Hiker',
+      trailheadPoints: idx === 14 ? null : 3605 - idx * 45,
+      badgesCount: idx === 14 ? null : 35 - idx,
+      attendancePct: 100,
+      salesforceVerified: idx !== 1,
+      sandboxLogins30d: idx === 1 ? null : 33 - idx,
+      scoreLabel: '100%',
+    }));
+
+    mockAdminLeaderboardGet.mockResolvedValue({
+      category: 'attendance',
+      filters: {
+        colleges: [
+          { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+          { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+        ],
+        batches: [
+          { id: 'bat-1', code: 'SRM-CHN-B1', name: 'Batch 1', collegeId: 'col-1' },
+          { id: 'bat-2', code: 'KIIT-BBS-B1', name: 'Batch 2', collegeId: 'col-2' },
+        ],
+      },
+      topThree: items.slice(0, 3),
+      items,
+      pagination: { total: 373, page: 1, limit: 15, pages: 25, startIndex: 1, endIndex: 15 },
+    });
+    mockAdminLeaderboardExportCsv.mockResolvedValue(new Blob(['Rank,Learner Name\n1,Reyansh Menon']));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/leaderboard']}>
+          <AdminLeaderboardPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Leaderboard');
+    expect(container.textContent).toContain('All colleges');
+    expect(container.textContent).toContain('All batches');
+    expect(container.textContent).toContain('Reyansh Menon');
+    expect(container.textContent).toContain('Riya Iyer');
+    expect(container.textContent).toContain('Nisha Verma');
+    expect(container.textContent).toContain('Showing 1–15 of 373');
+    expect(container.textContent).toContain('N/A');
+
+    // Switch to Trailhead points metric preserves filters
+    const pointsTab = Array.from(container.querySelectorAll('button[role="tab"]')).find((b) =>
+      b.textContent.includes('Trailhead points'),
+    );
+    await act(async () => {
+      pointsTab.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockAdminLeaderboardGet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        category: 'points',
+        collegeId: 'all',
+        batchId: 'all',
+        page: 1,
+        limit: 15,
+      }),
+    );
+
+    // Search input uses "Find a learner..." placeholder
+    const searchInput = container.querySelector('input[placeholder="Find a learner..."]');
+    expect(searchInput).not.toBeNull();
+  });
+
+  it('renders AdminTrailheadPage with college/batch filters, 4 KPI cards, charts, 12/page table, N/A fallbacks, and Refresh from Salesforce', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'SUPER_ADMIN';
+
+    const items = Array.from({ length: 12 }, (_, idx) => ({
+      id: `adm-th-${idx + 1}`,
+      studentId: `REG-${idx + 1}`,
+      fullName: idx === 0 ? 'Aarav Sharma' : idx === 1 ? 'Nisha Kumar' : `Learner ${idx + 1}`,
+      initials: idx === 0 ? 'AS' : idx === 1 ? 'NK' : `L${idx + 1}`,
+      email: `th${idx + 1}@srmist.edu.in`,
+      batchCode: 'SRM-CHN-B1',
+      trailblazerUsername: idx === 11 ? null : `learner_${idx + 1}`,
+      profileUrl: idx === 11 ? null : `https://www.salesforce.com/trailblazer/learner_${idx + 1}`,
+      rank: idx === 11 ? null : idx < 4 ? 'Explorer' : 'Hiker',
+      totalPoints: idx === 11 ? null : 3540 - idx * 100,
+      totalBadges: idx === 11 ? null : 33 - idx,
+      totalTrailsCompleted: idx === 11 ? null : 4,
+      totalSuperbadges: idx === 11 ? null : idx % 2,
+      sevenDayGain: idx === 11 ? null : 243 + idx * 10,
+    }));
+
+    mockAdminTrailheadGet.mockResolvedValue({
+      summary: {
+        totalPoints: 484485,
+        avgPoints: 1299,
+        totalBadges: 3841,
+        totalTrailsCompleted: 409,
+        totalSuperbadges: 18,
+        linkedProfilesCount: 373,
+        totalStudentsCount: 373,
+        lastSyncedAt: '2026-12-16T07:30:00.000Z',
+      },
+      weeklyPoints: [
+        { weekLabel: '24 Sep', points: 0 },
+        { weekLabel: '10 Dec', points: 148000 },
+      ],
+      rankDistribution: [
+        { rank: 'Hiker', count: 309, pct: 83, color: '#1E88E5' },
+        { rank: 'Explorer', count: 16, pct: 4, color: '#0284C7' },
+      ],
+      totalRankedStudents: 373,
+      filters: {
+        colleges: [{ id: 'col-1', code: 'SRM', name: 'SRM Institute' }],
+        batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1', collegeId: 'col-1' }],
+        ranks: ['Hiker', 'Explorer'],
+      },
+      items,
+      pagination: { total: 373, page: 1, limit: 12, pages: 32, startIndex: 1, endIndex: 12 },
+    });
+    mockAdminTrailheadRefresh.mockResolvedValue({
+      totalAttempted: 12,
+      syncedCount: 11,
+      skippedCount: 1,
+      failedCount: 0,
+    });
+    mockAdminTrailheadExportCsv.mockResolvedValue(new Blob(['Student Name\nAarav Sharma']));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/trailhead']}>
+          <AdminTrailheadPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Trailhead Tracking');
+    expect(container.textContent).toContain('All colleges');
+    expect(container.textContent).toContain('All batches');
+    expect(container.textContent).toContain((484485).toLocaleString());
+    expect(container.textContent).toContain('3,841');
+    expect(container.textContent).toContain('409');
+    expect(container.textContent).toContain('Points earned per week');
+    expect(container.textContent).toContain('Trailhead rank distribution');
+    expect(container.textContent).toContain('Student Trailhead profiles');
+    expect(container.textContent).toContain('Aarav Sharma');
+    expect(container.textContent).toContain('Showing 1–12 of 373');
+    expect(container.textContent).toContain('N/A');
+
+    // Search placeholder matches requirement
+    const searchInput = container.querySelector('input[placeholder="Search student or username..."]');
+    expect(searchInput).not.toBeNull();
+
+    // Refresh button triggers backend sync endpoint
+    const refreshBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Refresh from Salesforce'),
+    );
+    await act(async () => {
+      refreshBtn.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockAdminTrailheadRefresh).toHaveBeenCalledWith({
+      collegeId: 'all',
+      batchId: 'all',
+    });
+  });
+
+  it('renders AdminReportsPage with All colleges, All batches, 7 report cards, Attendance matrix picker, and CSV downloads', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'SUPER_ADMIN';
+
+    mockAdminReportsOverview.mockResolvedValue({
+      colleges: [
+        { id: 'col-1', code: 'SRM', name: 'SRM Institute' },
+        { id: 'col-2', code: 'KIIT', name: 'KIIT University' },
+      ],
+      batches: [
+        { id: 'b-1', code: 'SRM-CHN · Batch A', name: 'Batch A', collegeId: 'col-1' },
+      ],
+      reports: [],
+    });
+    mockAdminReportsDownload.mockResolvedValue(new Blob(['Student Name\nAarav Sharma']));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/admin/reports']}>
+          <AdminReportsPage />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Reports');
+    expect(container.textContent).toContain('Download CSV exports for review meetings and college coordinators');
+    expect(container.textContent).toContain('All colleges');
+    expect(container.textContent).toContain('All batches');
+    expect(container.textContent).toContain('Student master list');
+    expect(container.textContent).toContain('Trailhead tracking');
+    expect(container.textContent).toContain('Sandbox login activity');
+    expect(container.textContent).toContain('Attendance summary');
+    expect(container.textContent).toContain('Attendance matrix (by batch)');
+    expect(container.textContent).toContain('Session schedule');
+    expect(container.textContent).toContain('Salesforce practice-org data');
+
+    const downloadButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent.includes('Download CSV'),
+    );
+    expect(downloadButtons).toHaveLength(7);
+
+    await act(async () => {
+      downloadButtons[0].click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockAdminReportsDownload).toHaveBeenCalledWith('student_master_list', {
+      collegeId: 'all',
+      batchId: 'all',
+    });
+  });
+
+  it('renders AdminStudentsPage with 5 KPI cards, college/batch filters, header actions, 12/page table, and CSV export', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'SUPER_ADMIN';
+
+    const items = Array.from({ length: 12 }, (_, idx) => ({
+      id: `adm-s-${idx + 1}`,
+      studentId: `REG-${idx + 1}`,
+      fullName: idx === 0 ? 'Aarav Sharma' : idx === 1 ? 'Saanvi Nair' : `Student ${idx + 1}`,
+      initials: idx === 0 ? 'AS' : idx === 1 ? 'SN' : `S${idx + 1}`,
+      email: idx === 0 ? 'aarav.sharma@srmist.edu.in' : `stu${idx + 1}@srmist.edu.in`,
+      batchCode: 'SRM-CHN-B1',
+      programmeName: idx % 2 === 0 ? 'MBA' : 'B.Tech',
+      salesforceVerified: true,
+      salesforceVerificationStatus: 'VERIFIED',
+      salesforceVerificationLabel: 'Verified',
+      salesforceCertified: idx === 1,
+      trailheadPoints: 2315 + idx * 50,
+      sandboxLogins30d: 16 + idx,
+      attendancePct: 81,
+      lastSandboxLoginRelative: '2 days ago',
+      certificateDownloaded: idx === 3,
+      status: 'ACTIVE',
+    }));
+
+    mockAdminStudentsFilters.mockResolvedValue({
+      colleges: [{ id: 'col-1', code: 'SRM', name: 'SRM Institute' }],
+      batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1', collegeId: 'col-1' }],
+      programmes: ['MBA', 'B.Tech'],
+      courses: [],
+      trainers: [],
+      sandboxes: [],
+    });
+    mockAdminStudentsList.mockResolvedValue({
+      statistics: {
+        totalStudents: 382,
+        activeStudents: 373,
+        weeklyActive: 317,
+        weeklyActivePct: 85,
+        avgAttendancePct: 89,
+        totalSessionsDelivered: 127,
+        certificateDownloaded: 104,
+        certificateDownloadedPct: 27,
+        salesforceCertified: 75,
+        salesforceCertifiedPct: 20,
+      },
+      filters: {
+        colleges: [{ id: 'col-1', code: 'SRM', name: 'SRM Institute' }],
+        batches: [{ id: 'b-1', code: 'SRM-CHN-B1', name: 'Batch 1', collegeId: 'col-1' }],
+        programmes: ['MBA', 'B.Tech'],
+      },
+      items,
+      pagination: { total: 126, page: 1, limit: 12, pages: 11, startIndex: 1, endIndex: 12 },
+    });
+    mockAdminStudentsExportCsv.mockResolvedValue(new Blob(['Student Name\nAarav Sharma']));
+
+    await act(async () => {
+      root.render(
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={['/admin/students']}>
+            <AdminStudentsPage />
+          </MemoryRouter>
+        </ConfirmProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.textContent).toContain('Students');
+    expect(container.textContent).toContain('All students across partner colleges — managed through Salesforce');
+    expect(container.textContent).toContain('Sync all with Salesforce');
+    expect(container.textContent).toContain('Import CSV');
+    expect(container.textContent).toContain('Add student');
+    expect(container.textContent).toContain('382');
+    expect(container.textContent).toContain('317');
+    expect(container.textContent).toContain('89%');
+    expect(container.textContent).toContain('104');
+    expect(container.textContent).toContain('75');
+    expect(container.textContent).toContain('All colleges');
+    expect(container.textContent).toContain('All batches');
+    expect(container.textContent).toContain('Aarav Sharma');
+    expect(container.textContent).toContain('Showing 1–12 of 126');
+
+    const exportBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Export CSV'),
+    );
+    await act(async () => {
+      exportBtn.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(mockAdminStudentsExportCsv).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collegeId: 'all',
+        batchId: 'all',
+        salesforceCertified: 'all',
+        certificateDownloaded: 'all',
+        programme: 'all',
+      }),
+    );
+  });
+
+  it('AdminCollegesPage renders KPI cards, college rows, Add College modal, and CSV export', async () => {
+    const createObjUrlOrig = URL.createObjectURL;
+    const revokeObjUrlOrig = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:colleges');
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      await act(async () => {
+        root.render(
+          <ConfirmProvider>
+            <MemoryRouter initialEntries={['/admin/colleges']}>
+              <Routes>
+                <Route path="/admin/colleges" element={<AdminCollegesPage />} />
+                <Route path="/admin/colleges/:id" element={<div>College Detail Target</div>} />
+              </Routes>
+            </MemoryRouter>
+          </ConfirmProvider>,
+        );
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+
+      expect(container.textContent).toContain('Colleges');
+      expect(container.textContent).toContain(
+        'Partner institutions enrolled in the Salesforce training programme',
+      );
+      expect(container.textContent).toContain('Add college');
+      expect(container.textContent).toContain('382');
+      expect(container.textContent).toContain('10');
+      expect(container.textContent).toContain('SRM Institute of Science & Technology');
+      expect(container.textContent).toContain('Chennai Campus · SRM-CHN');
+      expect(container.textContent).toContain('Chennai, Tamil Nadu');
+      expect(container.textContent).toContain('Dr. Priya Nair');
+      expect(container.textContent).toContain('97%');
+      expect(container.textContent).toContain('89%');
+      expect(container.textContent).toContain('Showing 1–1 of 1');
+
+      // Open Add college modal and confirm all 10 fields exist
+      const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Add college'),
+      );
+      await act(async () => {
+        addBtn.click();
+      });
+      expect(container.textContent).toContain('College Name');
+      expect(container.textContent).toContain('College Code');
+      expect(container.textContent).toContain('Campus Name');
+      expect(container.textContent).toContain('College Manager');
+      expect(container.textContent).toContain('Manager Email');
+      expect(container.textContent).toContain('Contact Number');
+      expect(container.textContent).toContain('College Status');
+
+      const closeModalBtn = container.querySelector('button[aria-label="Close modal"]');
+      await act(async () => {
+        closeModalBtn.click();
+      });
+
+      const exportBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Export CSV'),
+      );
+      await act(async () => {
+        exportBtn.click();
+      });
+      expect(URL.createObjectURL).toHaveBeenCalled();
+    } finally {
+      URL.createObjectURL = createObjUrlOrig;
+      URL.revokeObjectURL = revokeObjUrlOrig;
+    }
+  });
+
+  it('AdminBatchesPage renders 4 KPI cards, college/batch filters, sessions table, Materials, Schedule Session modal, and CSV export', async () => {
+    const createObjUrlOrig = URL.createObjectURL;
+    const revokeObjUrlOrig = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:batches');
+    URL.revokeObjectURL = vi.fn();
+
+    mockAuthState.user = { userId: 'u-admin', fullName: 'Admin User', email: 'admin@ccc.edu' };
+    mockAuthState.roleCode = 'ADMIN';
+
+    mockAdminSessionsList.mockResolvedValue({
+      summary: {
+        todayCount: 8,
+        next7DaysCount: 54,
+        totalSessions: 450,
+        completedSessions: 127,
+        upcomingSessions: 323,
+        cancelledSessions: 0,
+        deliveredPct: 28,
+        avgAttendancePct: 89,
+      },
+      filters: {
+        colleges: [
+          { id: 'col-srm', code: 'SRM-CHN', name: 'SRM Institute' },
+          { id: 'col-kiit', code: 'KIIT-BBS', name: 'KIIT University' },
+        ],
+        batches: [
+          { id: 'b-1', code: 'SRM-CHN-B2', name: 'Evening Batch', collegeId: 'col-srm', trainerId: 't-1', trainerName: 'Neha Verma' },
+        ],
+        allBatches: [
+          { id: 'b-1', code: 'SRM-CHN-B2', name: 'Evening Batch', collegeId: 'col-srm', trainerId: 't-1', trainerName: 'Neha Verma' },
+          { id: 'b-2', code: 'KIIT-BBS-B1', name: 'Morning Batch', collegeId: 'col-kiit', trainerId: 't-2', trainerName: 'Rahul Iyer' },
+        ],
+        trainers: [
+          { id: 't-1', trainerId: 'TRN-1', fullName: 'Neha Verma', collegeId: 'col-srm' },
+          { id: 't-2', trainerId: 'TRN-2', fullName: 'Rahul Iyer', collegeId: 'col-kiit' },
+        ],
+        modules: [
+          { code: 'M4', name: 'Business Analysis', label: 'M4 · Business Analysis' },
+          { code: 'M6', name: 'Analytics & Viz', label: 'M6 · Analytics & Viz' },
+        ],
+      },
+      items: [
+        {
+          id: 'b-1:19',
+          collegeId: 'col-srm',
+          batchId: 'b-1',
+          batchCode: 'SRM-CHN-B2',
+          batchName: 'Evening Batch',
+          sessionNumber: 19,
+          title: 'BRD & user-story writing',
+          moduleCode: 'M4',
+          moduleLabel: 'M4 · Business Analysis',
+          scheduledDate: '2026-12-10',
+          dateLabel: 'Thu, 10 Dec 2026',
+          timeRange: '4:00 PM – 6:00 PM',
+          trainerId: 't-1',
+          trainerName: 'Neha Verma',
+          materials: 'https://trailhead.salesforce.com/brd',
+          description: 'Interactive BRD sprint',
+          status: 'UPCOMING',
+          attendancePct: null,
+        },
+      ],
+      pagination: { total: 347, page: 1, limit: 12, pages: 29, startIndex: 1, endIndex: 12 },
+    });
+    mockAdminSessionsExportCsv.mockResolvedValue(new Blob(['Date,Batch\n'], { type: 'text/csv' }));
+
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={['/admin/batches']}>
+            <AdminBatchesPage />
+          </MemoryRouter>,
+        );
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+
+      expect(container.textContent).toContain('Batches');
+      expect(container.textContent).toContain('Schedule session');
+      expect(container.textContent).toContain('8');
+      expect(container.textContent).toContain('54');
+      expect(container.textContent).toContain('127');
+      expect(container.textContent).toContain('89%');
+      expect(container.textContent).toContain('All colleges');
+      expect(container.textContent).toContain('All batches');
+      expect(container.textContent).toContain('SRM-CHN-B2');
+      expect(container.textContent).toContain('#19 · BRD & user-story writing');
+      expect(container.textContent).toContain('Neha Verma');
+      expect(container.textContent).toContain('Showing 1–12 of 347');
+
+      // Materials modal opens on Materials click
+      const materialsBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Materials'),
+      );
+      await act(async () => {
+        materialsBtn.click();
+      });
+      expect(container.textContent).toContain('Session Materials');
+      expect(container.textContent).toContain('https://trailhead.salesforce.com/brd');
+      await act(async () => {
+        container.querySelector('button[aria-label="Close materials modal"]').click();
+      });
+
+      // Schedule session modal opens with all required fields
+      const scheduleBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Schedule session'),
+      );
+      await act(async () => {
+        scheduleBtn.click();
+      });
+      expect(container.textContent).toContain('Session Topic');
+      expect(container.textContent).toContain('Start Time');
+      expect(container.textContent).toContain('End Time');
+      expect(container.textContent).toContain('Session Materials');
+      expect(container.textContent).toContain('Session Description');
+      await act(async () => {
+        container.querySelector('button[aria-label="Close session modal"]').click();
+      });
+
+      // Export CSV triggers download
+      const exportBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent.includes('Export CSV'),
+      );
+      await act(async () => {
+        exportBtn.click();
+      });
+      expect(mockAdminSessionsExportCsv).toHaveBeenCalled();
+      expect(URL.createObjectURL).toHaveBeenCalled();
+    } finally {
+      URL.createObjectURL = createObjUrlOrig;
+      URL.revokeObjectURL = revokeObjUrlOrig;
+    }
   });
 });

@@ -3,11 +3,17 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { LoginStatus, RecordStatus } from '@prisma/client';
+import { LoginStatus, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+  SF_STATUS_LABELS,
+} from '../salesforce-api/salesforce-verification.service';
 
 export type CoordinatorReportKey =
   | 'student_master_list'
@@ -125,6 +131,7 @@ export class CoordinatorReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
   ) {}
 
   private assertCoordinatorCollege(user: AuthenticatedContextUser): string {
@@ -136,17 +143,44 @@ export class CoordinatorReportsService {
 
   private async loadBaseContext(user: AuthenticatedContextUser, batchIdParam?: string) {
     const collegeId = this.assertCoordinatorCollege(user);
-    const normalizedBatchId =
-      batchIdParam && batchIdParam !== 'all' ? batchIdParam.trim() : undefined;
+    return this.loadScopedContext({
+      collegeId,
+      batchId: batchIdParam,
+      enforceBatchCollege: true,
+    });
+  }
 
-    const [college, batches, students] = await Promise.all([
-      this.prisma.college.findUnique({
-        where: { id: collegeId },
-        select: { id: true, name: true, code: true },
-      }),
+  private async loadScopedContext(opts: {
+    collegeId?: string;
+    batchId?: string;
+    enforceBatchCollege?: boolean;
+  }) {
+    const normalizedCollegeId =
+      opts.collegeId && opts.collegeId !== 'all' ? opts.collegeId.trim() : undefined;
+    const normalizedBatchId =
+      opts.batchId && opts.batchId !== 'all' ? opts.batchId.trim() : undefined;
+
+    const [colleges, college, batches, students] = await Promise.all([
+      this.prisma.college?.findMany
+        ? this.prisma.college.findMany({
+            where: { deletedAt: null },
+            select: { id: true, name: true, code: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      normalizedCollegeId
+        ? this.prisma.college.findUnique({
+            where: { id: normalizedCollegeId },
+            select: { id: true, name: true, code: true },
+          })
+        : Promise.resolve(null),
       this.prisma.batch.findMany({
-        where: { collegeId, deletedAt: null },
+        where: {
+          deletedAt: null,
+          ...(normalizedCollegeId ? { collegeId: normalizedCollegeId } : {}),
+        },
         include: {
+          college: { select: { id: true, code: true, name: true } },
           course: { select: { id: true, code: true, name: true } },
           trainer: { select: { id: true, fullName: true } },
         },
@@ -154,12 +188,13 @@ export class CoordinatorReportsService {
       }),
       this.prisma.student.findMany({
         where: {
-          collegeId,
           deletedAt: null,
+          ...(normalizedCollegeId ? { collegeId: normalizedCollegeId } : {}),
           ...(normalizedBatchId ? { batchId: normalizedBatchId } : {}),
         },
         include: {
           user: { select: { id: true, trailblazerUsername: true } },
+          college: { select: { id: true, code: true, name: true } },
           course: { select: { id: true, code: true, name: true } },
           batch: {
             select: {
@@ -171,31 +206,158 @@ export class CoordinatorReportsService {
               course: { select: { id: true, code: true, name: true } },
             },
           },
-          assignedSandbox: { select: { id: true, name: true, orgId: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: true,
         },
         orderBy: { fullName: 'asc' },
       }),
     ]);
 
-    if (!college) {
-      throw new NotFoundException('Assigned college not found.');
+    if (normalizedCollegeId && !college) {
+      throw new NotFoundException('Selected college not found.');
     }
 
-    if (normalizedBatchId && !batches.some((b) => b.id === normalizedBatchId)) {
+    if (
+      opts.enforceBatchCollege &&
+      normalizedBatchId &&
+      !batches.some((b) => b.id === normalizedBatchId)
+    ) {
       throw new NotFoundException('Selected batch does not belong to your college.');
     }
 
+    const verificationMap =
+      this.sfVerification && students.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(students)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
     return {
-      collegeId,
+      collegeId: normalizedCollegeId,
       college,
+      colleges,
       batches,
       activeBatches: normalizedBatchId
         ? batches.filter((b) => b.id === normalizedBatchId)
         : batches,
       students,
       normalizedBatchId,
+      verificationMap,
     };
+  }
+
+  async getAdminOverview(
+    user: AuthenticatedContextUser,
+    opts?: { collegeId?: string; batchId?: string },
+  ) {
+    const effectiveCollegeId =
+      user?.roleCode === 'TRAINER' && user.collegeId
+        ? user.collegeId
+        : opts?.collegeId;
+
+    const ctx = await this.loadScopedContext({
+      collegeId: effectiveCollegeId,
+      batchId: opts?.batchId,
+      enforceBatchCollege: Boolean(effectiveCollegeId && effectiveCollegeId !== 'all'),
+    });
+
+    const studentCount = ctx.students.length;
+    const sessionCount = ctx.activeBatches.length * DEFAULT_SESSIONS.length;
+
+    return {
+      colleges:
+        user?.roleCode === 'TRAINER' && ctx.college
+          ? [ctx.college]
+          : ctx.colleges,
+      batches: ctx.batches.map((b) => ({
+        id: b.id,
+        code: b.code,
+        name: b.name,
+        collegeId: b.collegeId,
+      })),
+      reports: [
+        { key: 'student_master_list', title: 'Student master list', rowCount: studentCount },
+        { key: 'trailhead_tracking', title: 'Trailhead tracking', rowCount: studentCount },
+        { key: 'sandbox_login_activity', title: 'Sandbox login activity', rowCount: studentCount },
+        { key: 'attendance_summary', title: 'Attendance summary', rowCount: studentCount },
+        { key: 'attendance_matrix', title: 'Attendance matrix (by batch)', rowCount: studentCount },
+        { key: 'session_schedule', title: 'Session schedule', rowCount: sessionCount },
+        { key: 'salesforce_practice_org_data', title: 'Salesforce practice-org data', rowCount: studentCount },
+      ],
+    };
+  }
+
+  async exportAdminReportCsv(
+    user: AuthenticatedContextUser,
+    reportKeyRaw: string,
+    opts?: { collegeId?: string; batchId?: string },
+    meta?: { ipAddress?: string; userAgent?: string },
+  ): Promise<{ fileName: string; csv: string }> {
+    const reportKey = String(reportKeyRaw || '').trim() as CoordinatorReportKey;
+    if (!ALLOWED_REPORT_KEYS.has(reportKey)) {
+      throw new BadRequestException(`Unsupported report key: ${reportKeyRaw}`);
+    }
+
+    const effectiveCollegeId =
+      user?.roleCode === 'TRAINER' && user.collegeId
+        ? user.collegeId
+        : opts?.collegeId;
+    const effectiveBatchId =
+      reportKey === 'attendance_matrix' && (!opts?.batchId || opts.batchId === 'all')
+        ? undefined
+        : opts?.batchId;
+
+    const ctx = await this.loadScopedContext({
+      collegeId: effectiveCollegeId,
+      batchId: effectiveBatchId,
+    });
+
+    let csv = '';
+    if (reportKey === 'student_master_list') {
+      csv = this.buildStudentMasterCsv(ctx.students, ctx.verificationMap);
+    } else if (reportKey === 'trailhead_tracking') {
+      csv = this.buildTrailheadTrackingCsv(ctx.students, ctx.verificationMap);
+    } else if (reportKey === 'sandbox_login_activity') {
+      csv = await this.buildSandboxLoginCsv(ctx);
+    } else if (reportKey === 'attendance_summary') {
+      csv = await this.buildAttendanceSummaryCsv(ctx);
+    } else if (reportKey === 'attendance_matrix') {
+      const targetBatch = ctx.activeBatches[0] || ctx.batches[0];
+      if (!targetBatch) {
+        throw new BadRequestException('No batch is available to generate the attendance matrix.');
+      }
+      csv = await this.buildAttendanceMatrixCsv(ctx, targetBatch);
+    } else if (reportKey === 'session_schedule') {
+      csv = await this.buildSessionScheduleCsv(ctx);
+    } else {
+      csv = await this.buildPracticeOrgDataCsv(ctx);
+    }
+
+    if (this.auditLogs?.logAction) {
+      await this.auditLogs.logAction({
+        userId: user.userId,
+        collegeId: ctx.collegeId || undefined,
+        action: 'ADMIN_REPORT_EXPORTED',
+        metadata: {
+          reportKey,
+          collegeId: ctx.collegeId || 'all',
+          batchId: ctx.normalizedBatchId || 'all',
+          studentCount: ctx.students.length,
+        },
+        ...meta,
+      });
+    }
+
+    const fileName = `${reportKey.replace(/_/g, '-')}.csv`;
+    return { fileName, csv };
   }
 
   async getOverview(user: AuthenticatedContextUser, batchId?: string) {
@@ -272,9 +434,9 @@ export class CoordinatorReportsService {
 
     let csv = '';
     if (reportKey === 'student_master_list') {
-      csv = this.buildStudentMasterCsv(ctx.students);
+      csv = this.buildStudentMasterCsv(ctx.students, ctx.verificationMap);
     } else if (reportKey === 'trailhead_tracking') {
-      csv = this.buildTrailheadTrackingCsv(ctx.students);
+      csv = this.buildTrailheadTrackingCsv(ctx.students, ctx.verificationMap);
     } else if (reportKey === 'sandbox_login_activity') {
       csv = await this.buildSandboxLoginCsv(ctx);
     } else if (reportKey === 'attendance_summary') {
@@ -309,7 +471,22 @@ export class CoordinatorReportsService {
     };
   }
 
-  private buildStudentMasterCsv(students: any[]): string {
+  private getStudentVer(s: any, verificationMap?: Map<string, SalesforceConnectionStatusDto>) {
+    const ev = verificationMap?.get(s.id);
+    if (ev) return ev;
+    const verified = s.verificationStatus === VerificationStatus.VERIFIED;
+    const status = verified ? 'VERIFIED' : s.verificationStatus === 'REVOKED' ? 'REVOKED' : 'PENDING_VERIFICATION';
+    return {
+      verified,
+      status,
+      statusLabel: SF_STATUS_LABELS[status] || status,
+    };
+  }
+
+  private buildStudentMasterCsv(
+    students: any[],
+    verificationMap?: Map<string, SalesforceConnectionStatusDto>,
+  ): string {
     const headers = [
       'Student Name',
       'Email',
@@ -324,6 +501,7 @@ export class CoordinatorReportsService {
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     for (const s of students) {
+      const ev = this.getStudentVer(s, verificationMap);
       const prog =
         s.course?.code || s.course?.name || s.batch?.course?.code || s.batch?.course?.name || 'B.Tech';
       lines.push(
@@ -335,8 +513,8 @@ export class CoordinatorReportsService {
           s.batch?.code || 'N/A',
           s.status,
           s.salesforceUsername || '',
-          s.salesforceUserId || '',
-          s.verificationStatus,
+          ev.verified ? s.salesforceUserId || '' : '--',
+          ev.statusLabel,
         ]
           .map(escapeCsvCell)
           .join(','),
@@ -345,11 +523,15 @@ export class CoordinatorReportsService {
     return lines.join('\n');
   }
 
-  private buildTrailheadTrackingCsv(students: any[]): string {
+  private buildTrailheadTrackingCsv(
+    students: any[],
+    verificationMap?: Map<string, SalesforceConnectionStatusDto>,
+  ): string {
     const headers = [
       'Student Name',
       'Email',
       'Batch',
+      'Salesforce Verification Status',
       'Trailblazer Username',
       'Trailhead Rank',
       'Trailhead Points',
@@ -360,6 +542,7 @@ export class CoordinatorReportsService {
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     for (const s of students) {
+      const ev = this.getStudentVer(s, verificationMap);
       const th = s.trailheadProfile;
       const tbUser = th?.trailblazerUsername || s.user?.trailblazerUsername || '';
       lines.push(
@@ -367,12 +550,13 @@ export class CoordinatorReportsService {
           s.fullName,
           s.email,
           s.batch?.code || 'N/A',
+          ev.statusLabel,
           tbUser || 'Unlinked',
-          th?.currentRank || (tbUser ? 'Scout' : 'Unavailable'),
-          th?.totalPoints ?? 0,
-          th?.totalBadges ?? 0,
-          th?.totalTrailsCompleted ?? 0,
-          th?.totalSuperbadges ?? 0,
+          th?.currentRank || (typeof th?.totalPoints === 'number' ? 'Scout' : 'N/A'),
+          typeof th?.totalPoints === 'number' ? th.totalPoints : 'N/A',
+          typeof th?.totalBadges === 'number' ? th.totalBadges : 'N/A',
+          typeof th?.totalTrailsCompleted === 'number' ? th.totalTrailsCompleted : 'N/A',
+          typeof th?.totalSuperbadges === 'number' ? th.totalSuperbadges : 'N/A',
         ]
           .map(escapeCsvCell)
           .join(','),
@@ -392,7 +576,7 @@ export class CoordinatorReportsService {
         ? await this.prisma.loginHistory
             .findMany({
               where: {
-                collegeId: ctx.collegeId,
+                ...(ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
                 studentId: { in: studentIds },
                 status: LoginStatus.SUCCESS,
               },
@@ -423,6 +607,24 @@ export class CoordinatorReportsService {
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     for (const s of ctx.students) {
+      const ev = this.getStudentVer(s, ctx.verificationMap);
+      if (!ev.verified) {
+        lines.push(
+          [
+            s.fullName,
+            s.email,
+            s.batch?.code || 'N/A',
+            '--',
+            '--',
+            '--',
+            '--',
+            ev.statusLabel,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+        continue;
+      }
       const dates = byStudent.get(s.id) || [];
       const weekly = dates.filter((d) => d >= sevenDaysAgo).length;
       const monthly = dates.filter((d) => d >= thirtyDaysAgo).length;
@@ -672,6 +874,30 @@ export class CoordinatorReportsService {
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     for (const s of ctx.students) {
+      const ev = this.getStudentVer(s, ctx.verificationMap);
+      if (!ev.verified) {
+        lines.push(
+          [
+            s.fullName,
+            s.email,
+            s.batch?.code || 'N/A',
+            ev.statusLabel,
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+            '--',
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+        continue;
+      }
       const custom = settingsMap.get(`student_sf_records:${s.id}`) || {};
       const orgCache = s.assignedSandboxId ? cacheByOrg.get(s.assignedSandboxId) : undefined;
       const getCount = (apiName: string) =>

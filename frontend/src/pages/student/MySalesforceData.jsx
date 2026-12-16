@@ -11,15 +11,16 @@ import SalesforceStatsCards from '../../components/salesforce-data/SalesforceSta
 import PracticeOrgCard from '../../components/salesforce-data/PracticeOrgCard.jsx';
 import RecordsByObject from '../../components/salesforce-data/RecordsByObject.jsx';
 import OrgBuildProgress from '../../components/salesforce-data/OrgBuildProgress.jsx';
+import SalesforceVerificationBanner from '../../components/common/SalesforceVerificationBanner.jsx';
+import { isSfVerified, normalizeSfConnection } from '../../utils/salesforceVerification.js';
 import {
-  INITIAL_SALESFORCE_STATS,
-  INITIAL_RECORDS_BY_OBJECT,
-  INITIAL_ORG_BUILD_PROGRESS,
-  DEFAULT_PRACTICE_ORG,
+  SALESFORCE_STAT_DEFS,
+  SALESFORCE_OBJECT_DEFS,
+  ORG_BUILD_CURRICULUM_ITEMS,
 } from '../../components/salesforce-data/salesforceDataConfig.js';
 
 function formatRelativeSync(syncedAt) {
-  if (!syncedAt) return DEFAULT_PRACTICE_ORG.lastSync;
+  if (!syncedAt) return 'Not synced yet';
   const diffMin = Math.max(0, Math.round((Date.now() - new Date(syncedAt).getTime()) / 60000));
   if (diffMin < 1) return 'Just now';
   if (diffMin === 1) return '1 min ago';
@@ -42,8 +43,8 @@ export default function MySalesforceData() {
     if (typeof salesforceService.queryRecords !== 'function') return;
     const apiNames = Array.from(
       new Set([
-        ...INITIAL_SALESFORCE_STATS.map((s) => s.apiName).filter(Boolean),
-        ...INITIAL_RECORDS_BY_OBJECT.map((r) => r.apiName).filter(Boolean),
+        ...SALESFORCE_STAT_DEFS.map((s) => s.apiName).filter(Boolean),
+        ...SALESFORCE_OBJECT_DEFS.map((r) => r.apiName).filter(Boolean),
       ]),
     );
     const settled = await Promise.allSettled(
@@ -66,8 +67,10 @@ export default function MySalesforceData() {
     try {
       const dash = await dashboardService.student();
       setData(dash);
-      if (dash?.salesforceSummary?.connected) {
+      if (isSfVerified(dash?.salesforceConnection || dash?.salesforceSummary)) {
         await fetchLiveRecordCounts();
+      } else {
+        setLiveRecordTotals({});
       }
     } catch (e) {
       setError(e?.message || 'Unable to load Salesforce practice org data.');
@@ -186,115 +189,122 @@ export default function MySalesforceData() {
   }
 
   const hasLiveTotals = Object.keys(liveRecordTotals).length > 0;
-  const customApiNames = ['Placement_Drive__c', 'Alumni_Contact__c', 'Training_Feedback__c'];
-  const liveCustomRecordsSum = customApiNames.reduce((acc, name) => acc + (liveRecordTotals[name] ?? 0), 0);
-  const hasAnyCustomLive = customApiNames.some((name) => liveRecordTotals[name] !== undefined);
+  const sfConn = normalizeSfConnection(data?.salesforceConnection || salesforceSummary || student);
+  const verified = sfConn.verified && isSfVerified(sfConn);
 
-  const statsItems = INITIAL_SALESFORCE_STATS.map((item) => {
+  const backendItems = Array.isArray(data?.practiceOrgRecords?.items) ? data.practiceOrgRecords.items : [];
+  const backendMap = {};
+  for (const b of backendItems) {
+    if (b?.apiName) backendMap[b.apiName] = b.count;
+  }
+
+  const resolveObjCount = (apiName) => {
+    if (!verified || !apiName) return null;
+    if (hasLiveTotals && liveRecordTotals[apiName] !== undefined) return liveRecordTotals[apiName];
+    if (backendMap[apiName] !== undefined) return backendMap[apiName];
+    return salesforceSummary?.counts ? 0 : null;
+  };
+
+  const customApiNames = ['Placement_Drive__c', 'Alumni_Contact__c', 'Training_Feedback__c'];
+  const resolvedCustomCounts = customApiNames.map((n) => resolveObjCount(n)).filter((v) => v !== null);
+  const liveCustomRecordsSum = resolvedCustomCounts.reduce((acc, v) => acc + Number(v || 0), 0);
+
+  const statsItems = SALESFORCE_STAT_DEFS.map((item) => {
+    if (!verified) return { ...item, count: '--' };
     if (item.id === 'customObjects') {
       return {
         ...item,
-        count: hasAnyCustomLive ? liveCustomRecordsSum : item.count,
+        count: resolvedCustomCounts.length > 0 ? liveCustomRecordsSum : '--',
       };
     }
+    const c = resolveObjCount(item.apiName);
     return {
       ...item,
-      count: hasLiveTotals && item.apiName && liveRecordTotals[item.apiName] !== undefined
-        ? liveRecordTotals[item.apiName]
-        : item.count,
+      count: c !== null ? c : '--',
     };
   });
 
-  const recordsItems = INITIAL_RECORDS_BY_OBJECT.map((item) => ({
-    ...item,
-    count:
-      hasLiveTotals && item.apiName && liveRecordTotals[item.apiName] !== undefined
-        ? liveRecordTotals[item.apiName]
-        : item.count,
-  }));
+  const recordsItems = verified
+    ? SALESFORCE_OBJECT_DEFS.map((item) => ({
+        ...item,
+        count: resolveObjCount(item.apiName) ?? 0,
+      }))
+    : [];
 
-  const orgCounts = salesforceSummary?.connected ? salesforceSummary?.counts : null;
-  const buildProgressItems = INITIAL_ORG_BUILD_PROGRESS.map((card) => {
-    if (!orgCounts) return card;
-    if (card.id === 'flows' && typeof orgCounts.flows === 'number') {
-      return { ...card, completed: Math.min(card.total, orgCounts.flows) };
-    }
-    if (card.id === 'permission-sets' && typeof orgCounts.permissionSets === 'number') {
-      return { ...card, completed: Math.min(card.total, orgCounts.permissionSets) };
-    }
-    return card;
-  });
+  const orgCounts = verified ? salesforceSummary?.counts : null;
+  const buildProgressItems = verified && orgCounts
+    ? ORG_BUILD_CURRICULUM_ITEMS.map((card) => {
+        if (card.id === 'custom-objects' && typeof orgCounts.customObjects === 'number') {
+          return { ...card, completed: Math.min(card.total, orgCounts.customObjects) };
+        }
+        if (card.id === 'flows' && typeof orgCounts.flows === 'number') {
+          return { ...card, completed: Math.min(card.total, orgCounts.flows) };
+        }
+        if (card.id === 'permission-sets' && typeof orgCounts.permissionSets === 'number') {
+          return { ...card, completed: Math.min(card.total, orgCounts.permissionSets) };
+        }
+        if (card.id === 'reports' && typeof orgCounts.customTabs === 'number') {
+          return { ...card, completed: Math.min(card.total, orgCounts.customTabs) };
+        }
+        return { ...card, completed: 0 };
+      })
+    : [];
 
-  const practiceOrgStatus = salesforceSummary?.connected ? 'Synced' : 'Pending';
-  const practiceOrgUsername = student?.salesforceUsername || DEFAULT_PRACTICE_ORG.username;
-  const practiceOrgId = sandbox?.orgId || student?.salesforceOrganizationId || DEFAULT_PRACTICE_ORG.orgId;
-  const practiceUserId = student?.salesforceUserId || DEFAULT_PRACTICE_ORG.userId;
-  const practiceLastSync = salesforceSummary?.syncedAt
-    ? formatRelativeSync(salesforceSummary.syncedAt)
-    : DEFAULT_PRACTICE_ORG.lastSync;
+  const practiceOrgStatus = sfConn.status;
+  const practiceOrgStatusLabel = sfConn.statusLabel;
+  const practiceOrgUsername = verified
+    ? sfConn.salesforceUsername || student?.salesforceUsername || '--'
+    : student?.salesforceUsername || '--';
+  const practiceOrgId = verified
+    ? sfConn.orgId || sandbox?.orgId || student?.salesforceOrganizationId || '--'
+    : sandbox?.orgId || student?.salesforceOrganizationId || '--';
+  const practiceUserId = verified
+    ? sfConn.salesforceUserId || student?.salesforceUserId || '--'
+    : student?.salesforceUserId || '--';
+  const practiceLastSync = verified && (salesforceSummary?.syncedAt || sfConn.lastSyncedAt)
+    ? formatRelativeSync(salesforceSummary?.syncedAt || sfConn.lastSyncedAt)
+    : '--';
 
   return (
     <div className="w-full space-y-5">
       {/* Row 1: Page Header */}
       <SalesforceDataHeader
-        instanceUrl={instanceUrl}
+        instanceUrl={verified ? sfConn.instanceUrl || instanceUrl : ''}
         refreshing={refreshing}
         onOpenPracticeOrg={handleOpenPracticeOrg}
         onRefreshData={handleRefreshData}
       />
 
-      {/* Preserved Sandbox OAuth PKCE Verification Banner when disconnected */}
-      {!salesforceSummary?.connected && (
-        <div className="rounded-[14px] border border-[#f5d089] bg-[#fff9eb] px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-start gap-3">
-            <Icon name="alert" size={20} className="text-[#946200] mt-0.5" />
-            <div>
-              <div className="text-[14px] font-bold text-[#7d5200]">
-                Live Salesforce Practice Org Verification Pending
-              </div>
-              <p className="text-[13px] text-[#7d5200] mt-0.5">
-                {salesforceSummary?.error || 'Authenticate via Salesforce OAuth PKCE to connect and sync your live practice org records.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              className={btnClass('secondary', { sm: true, loading: connectingApp })}
-              disabled={connectingApp || connectingPkce}
-              onClick={handleVerifySandboxApp}
-            >
-              <Icon name="check" size={14} /> Verify Sandbox Identity
-            </button>
-            <button
-              type="button"
-              className={btnClass('primary', { sm: true, loading: connectingPkce })}
-              disabled={connectingPkce || connectingApp}
-              onClick={handleConnectSandbox}
-            >
-              <Icon name="key" size={14} /> Connect via Salesforce PKCE
-            </button>
-          </div>
-        </div>
+      {/* Sandbox OAuth PKCE Verification Banner when not verified */}
+      {!verified && (
+        <SalesforceVerificationBanner
+          connection={sfConn}
+          connectingApp={connectingApp}
+          connectingPkce={connectingPkce}
+          onVerifyIdentity={handleVerifySandboxApp}
+          onConnectPkce={handleConnectSandbox}
+        />
       )}
 
       {/* Row 2: Six Salesforce Statistics Cards */}
-      <SalesforceStatsCards items={statsItems} />
+      <SalesforceStatsCards items={statsItems} verified={verified} />
 
       {/* Rows 3 & 4: Two-column Layout (33% Left / 67% Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-5 items-stretch">
         <div className="flex flex-col gap-5 min-w-0">
           <PracticeOrgCard
             status={practiceOrgStatus}
+            statusLabel={practiceOrgStatusLabel}
+            verified={verified}
             username={practiceOrgUsername}
             orgId={practiceOrgId}
             userId={practiceUserId}
             lastSync={practiceLastSync}
           />
-          <RecordsByObject items={recordsItems} />
+          <RecordsByObject items={recordsItems} verified={verified} />
         </div>
 
-        <OrgBuildProgress items={buildProgressItems} />
+        <OrgBuildProgress items={buildProgressItems} verified={verified} />
       </div>
     </div>
   );

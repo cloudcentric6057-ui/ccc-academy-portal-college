@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { LoginStatus, RecordStatus } from '@prisma/client';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { LoginStatus, RecordStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedContextUser } from '../../common/decorators/auth.decorators';
+import {
+  SalesforceConnectionStatusDto,
+  SalesforceVerificationService,
+} from '../salesforce-api/salesforce-verification.service';
 
 export interface CoordinatorCurriculumDef {
   code: string;
@@ -132,7 +136,10 @@ function extractScheduleText(description?: string | null): { schedule: string; t
 
 @Injectable()
 export class CoordinatorDashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly sfVerification?: SalesforceVerificationService,
+  ) {}
 
   private async loadContext(user: AuthenticatedContextUser) {
     if (!user.coordinatorId || !user.collegeId) {
@@ -174,7 +181,17 @@ export class CoordinatorDashboardService {
           user: { select: { id: true, trailblazerUsername: true } },
           batch: { select: { id: true, name: true, code: true } },
           trainer: { select: { id: true, fullName: true } },
-          assignedSandbox: { select: { id: true, name: true, orgId: true } },
+          assignedSandbox: {
+            select: {
+              id: true,
+              name: true,
+              orgId: true,
+              instanceUrl: true,
+              orgKind: true,
+              sandboxType: true,
+              status: true,
+            },
+          },
           trailheadProfile: {
             select: {
               trailblazerUsername: true,
@@ -230,6 +247,11 @@ export class CoordinatorDashboardService {
       }
     }
 
+    const verificationMap =
+      this.sfVerification && students.length > 0
+        ? await this.sfVerification.batchEvaluateStudents(students)
+        : new Map<string, SalesforceConnectionStatusDto>();
+
     return {
       now,
       coordinator,
@@ -238,28 +260,34 @@ export class CoordinatorDashboardService {
       students,
       loginHistory,
       settingsMap,
+      verificationMap,
     };
   }
 
   private computeAnalytics(ctx: Awaited<ReturnType<CoordinatorDashboardService['loadContext']>>) {
-    const { now, coordinator, college, batches, students, loginHistory, settingsMap } = ctx;
+    const { now, coordinator, college, batches, students, loginHistory, settingsMap, verificationMap } = ctx;
     const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
     const fourteenDaysAgo = new Date(now.getTime() - 14 * 86_400_000);
 
+    const isStudentVerified = (s: any) => {
+      const ev = verificationMap.get(s.id);
+      if (ev) return ev.verified;
+      return s.verificationStatus === VerificationStatus.VERIFIED;
+    };
+    const verifiedStudentIds = new Set<string>(students.filter(isStudentVerified).map((s) => s.id));
+
     const totalStudents = students.length;
     const activeStudentsList = students.filter((s) => s.status === RecordStatus.ACTIVE);
     const activeStudentsCount = activeStudentsList.length;
-    const syncedSalesforceCount = students.filter(
-      (s) => Boolean(s.salesforceUserId) || s.verificationStatus === 'VERIFIED',
-    ).length;
+    const syncedSalesforceCount = verifiedStudentIds.size;
 
     const weeklyActiveSet = new Set<string>();
     const monthlyActiveSet = new Set<string>();
     const dailyStudentsMap = new Map<string, Set<string>>();
 
     for (const log of loginHistory) {
-      if (!log.studentId) continue;
+      if (!log.studentId || !verifiedStudentIds.has(log.studentId)) continue;
       const dt = new Date(log.createdAt);
       if (dt >= thirtyDaysAgo) {
         monthlyActiveSet.add(log.studentId);
@@ -303,10 +331,11 @@ export class CoordinatorDashboardService {
       const distinct = new Set<string>();
       let loginCount = 0;
       for (const log of loginHistory) {
+        if (!log.studentId || !verifiedStudentIds.has(log.studentId)) continue;
         const dt = new Date(log.createdAt);
         if (dt >= start && dt < end) {
           loginCount += 1;
-          if (log.studentId) distinct.add(log.studentId);
+          distinct.add(log.studentId);
         }
       }
       weeklyActiveSeries.push({
@@ -492,7 +521,7 @@ export class CoordinatorDashboardService {
     upcomingSessionsPool.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
     const upcomingSessions = upcomingSessionsPool.slice(0, 5);
 
-    // Leaderboard & Trailhead Tracking
+    // Leaderboard & Trailhead Tracking (computed independently from Salesforce Sandbox verification)
     const leaderboardAll = [...students]
       .map((s) => {
         const th = s.trailheadProfile;

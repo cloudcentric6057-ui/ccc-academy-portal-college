@@ -26,6 +26,9 @@ enum VerificationStatus {
   VERIFIED
   MISMATCH
   REVOKED
+  EXPIRED
+  FAILED
+  ERROR
 }
 
 enum OrgKind {
@@ -465,12 +468,18 @@ model SalesforceOAuthConnection {
   salesforceOrg      SalesforceOrg @relation(fields: [salesforceOrgId], references: [id], onDelete: Cascade)
   salesforceUserId   String
   salesforceUsername String
+  salesforceEmail    String?
+  salesforceOrgName  String?
+  environmentType    String?
+  connectionStatus   String        @default("VERIFIED")
+  verificationError  String?
   accessTokenEnc     String
   refreshTokenEnc    String?
   instanceUrl        String
   scope              String?
   expiresAt          DateTime?
   lastVerifiedAt     DateTime      @default(now())
+  lastSyncedAt       DateTime?
   isRevoked          Boolean       @default(false)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt

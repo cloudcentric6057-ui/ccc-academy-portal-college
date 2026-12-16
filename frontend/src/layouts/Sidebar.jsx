@@ -18,6 +18,13 @@ const NAV_BY_ROLE = {
       ],
     ],
     [
+      'Insights',
+      [
+        ['/admin/leaderboard', 'Leaderboard', 'trophy'],
+        ['/admin/trailhead', 'Trailhead Tracking', 'award'],
+      ],
+    ],
+    [
       'Salesforce & API',
       [
         ['/admin/sandbox-monitoring', 'Student Sandbox Monitoring', 'database'],
@@ -47,6 +54,13 @@ const NAV_BY_ROLE = {
         ['/admin/trainers', 'Trainers', 'user'],
         ['/admin/coordinators', 'Coordinators', 'briefcase'],
         ['/admin/inquiries', 'Inquiries', 'mail'],
+      ],
+    ],
+    [
+      'Insights',
+      [
+        ['/admin/leaderboard', 'Leaderboard', 'trophy'],
+        ['/admin/trailhead', 'Trailhead Tracking', 'award'],
       ],
     ],
     [
