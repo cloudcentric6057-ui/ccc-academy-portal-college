@@ -152,7 +152,7 @@ export class AuthService {
     });
 
     const adminRoles: RoleCode[] = [RoleCode.SUPER_ADMIN, RoleCode.ADMIN];
-    if (!user || !user.passwordHash || !adminRoles.includes(user.role.code)) {
+    if (!user || !user.passwordHash || !user.role?.code || !adminRoles.includes(user.role.code)) {
       await this.auditLogs.logLogin({
         identifier: normalized,
         authFlow: 'ADMIN_PASSWORD',

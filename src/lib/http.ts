@@ -166,6 +166,9 @@ export function formatErrorResponse(req: NextRequest, exception: unknown): NextR
     }
   } else if (exception instanceof Error) {
     const prismaCode = (exception as any).code;
+    const errName = exception.name || '';
+    const errMsg = exception.message || '';
+
     if (prismaCode === 'P2002') {
       status = HttpStatus.CONFLICT;
       const target = (exception as any).meta?.target;
@@ -184,6 +187,41 @@ export function formatErrorResponse(req: NextRequest, exception: unknown): NextR
       status = HttpStatus.NOT_FOUND;
       message = 'Requested record was not found.';
       code = 'NOT_FOUND';
+    } else if (
+      prismaCode === 'P2021' ||
+      prismaCode === 'P2022' ||
+      /does not exist in the current database/i.test(errMsg)
+    ) {
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      code = 'DATABASE_SCHEMA_MISSING';
+      message =
+        'Database schema is not initialized or out of date. Run "npx prisma migrate deploy" and "npm run prisma:seed" against your PostgreSQL database.';
+      logger.error(`Database schema error on ${req.method} ${req.nextUrl.pathname}: ${errMsg}`);
+    } else if (
+      errName === 'PrismaClientInitializationError' ||
+      prismaCode === 'P1000' ||
+      prismaCode === 'P1001' ||
+      prismaCode === 'P1002' ||
+      prismaCode === 'P1010' ||
+      prismaCode === 'P1011' ||
+      prismaCode === 'P1012' ||
+      prismaCode === 'P1017' ||
+      /Environment variable not found:\s*DATABASE_URL/i.test(errMsg) ||
+      /Can't reach database server/i.test(errMsg) ||
+      /Query Engine/i.test(errMsg)
+    ) {
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      code = 'DATABASE_UNAVAILABLE';
+      if (/Environment variable not found:\s*DATABASE_URL/i.test(errMsg) || !process.env.DATABASE_URL) {
+        message = 'DATABASE_URL environment variable is not configured on this deployment.';
+      } else if (/Query Engine|rhel-openssl|libquery_engine/i.test(errMsg)) {
+        message =
+          'Prisma Query Engine binary could not be loaded. Rebuild with "npx prisma generate" and rhel-openssl-3.0.x binaryTargets.';
+      } else {
+        message =
+          'Database connection failed. Verify DATABASE_URL (including ?sslmode=require for hosted PostgreSQL) and database network access.';
+      }
+      logger.error(`Database initialization/connection error on ${req.method} ${req.nextUrl.pathname}: ${errMsg}`);
     } else {
       logger.error(
         `Unhandled error on ${req.method} ${req.nextUrl.pathname}: ${exception.message}`,

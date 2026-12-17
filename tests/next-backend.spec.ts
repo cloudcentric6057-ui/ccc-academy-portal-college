@@ -4,6 +4,7 @@ import { RecordStatus, RoleCode } from '@prisma/client';
 import { EncryptionService } from '../src/lib/encryption';
 import { AppConfigService } from '../src/lib/env';
 import { assertStudentSandboxParams, authenticateRequest } from '../src/lib/auth';
+import { formatErrorResponse } from '../src/lib/http';
 import { validateDto } from '../src/lib/validation';
 import { CreateCollegeDto } from '../src/validators/academic.dtos';
 import { AdminLoginDto } from '../src/validators/auth-admin.dtos';
@@ -591,5 +592,28 @@ describe('Next.js App Router Backend Migration Parity Suite', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('maps missing schema (P2021) and Prisma initialization errors to safe 503 diagnostics without leaking credentials', async () => {
+    const req = makeNextReq('http://localhost:4000/api/auth/admin/login', { method: 'POST' });
+
+    const missingTableErr = Object.assign(new Error('The table `public.users` does not exist in the current database.'), {
+      code: 'P2021',
+    });
+    const resSchema = formatErrorResponse(req, missingTableErr);
+    expect(resSchema.status).toBe(503);
+    const bodySchema = await resSchema.json();
+    expect(bodySchema.error).toBe('DATABASE_SCHEMA_MISSING');
+    expect(bodySchema.message).toContain('prisma migrate deploy');
+
+    const initErr = Object.assign(
+      new Error("Can't reach database server at `db.example.com`:`5432`"),
+      { name: 'PrismaClientInitializationError', errorCode: 'P1001' },
+    );
+    const resInit = formatErrorResponse(req, initErr);
+    expect(resInit.status).toBe(503);
+    const bodyInit = await resInit.json();
+    expect(bodyInit.error).toBe('DATABASE_UNAVAILABLE');
+    expect(JSON.stringify(bodyInit)).not.toContain('postgres://');
   });
 });
