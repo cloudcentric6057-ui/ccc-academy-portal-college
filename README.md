@@ -7,7 +7,7 @@ A centralized, full-stack web portal for managing **one Salesforce Production or
 ## Architecture & Technology Stack
 
 - **Frontend (`frontend/`)**: React 19, React Router v7, Tailwind CSS v4, Axios, Vite
-- **Backend (`backend/`)**: NestJS 11, Prisma ORM, PostgreSQL 16, Helmet, Throttler, Swagger (`/api/docs`)
+- **Backend (`backend/`)**: Next.js App Router API (`app/api/`), TypeScript, Prisma ORM, PostgreSQL 16
 - **Authentication & Isolation**:
   - **Students**: Salesforce **OAuth 2.0 Authorization Code Flow + PKCE (`S256`)** routed strictly to their assigned Sandbox Org. Every callback validates the authenticated `organization_id` and student Salesforce identity before issuing an HttpOnly + CSRF-protected session.
   - **Trainers & College Coordinators**: Salesforce **OAuth 2.0 Authorization Code Flow + PKCE** routed to the configured Production Org with college/batch-scoped access.
@@ -21,17 +21,19 @@ A centralized, full-stack web portal for managing **one Salesforce Production or
 ```
 ccc-academy-portal-college/
 ├── docker-compose.yml            # PostgreSQL 16 service (ccc_academy_portal)
-├── backend/                      # NestJS + Prisma API server
+├── backend/                      # Next.js App Router + Prisma API server
+│   ├── app/
+│   │   └── api/                  # Next.js Route Handlers (/api/*)
 │   ├── prisma/
 │   │   ├── schema.prisma         # Full normalized multi-sandbox schema
 │   │   ├── migrations/           # SQL migrations
 │   │   └── seed.ts               # Roles, permissions, policies, initial admin accounts
 │   ├── src/
-│   │   ├── common/               # AES-256-GCM encryption, guards, decorators, filters
-│   │   └── modules/              # auth, salesforce-oauth, salesforce-api, colleges,
-│   │                             # courses, students, trainers, coordinators, batches,
-│   │                             # sandboxes, postman-collections, sandbox-assignments,
-│   │                             # dashboard, reports, audit-logs, notifications, settings
+│   │   ├── lib/                  # Auth, AES-256-GCM encryption, env, HTTP/error adapters, Prisma, router
+│   │   ├── repositories/         # Dependency container wiring services and Prisma
+│   │   ├── services/             # Business logic (auth, salesforce, colleges, students, reports, etc.)
+│   │   ├── validators/           # DTO validation schemas (class-validator)
+│   │   └── utils/                # Shared domain guards & utilities
 │   └── tests/                    # Backend Vitest test suite
 └── frontend/                     # React + Tailwind CSS SPA
     ├── src/
@@ -72,7 +74,7 @@ npm run prisma:seed
 npm run dev
 ```
 
-Swagger OpenAPI documentation is served at **`http://localhost:4000/api/docs`**.
+Health check endpoint is served at **`http://localhost:4000/api/health`**.
 
 ### 3. Configure & Start the Frontend (`http://localhost:5173`)
 

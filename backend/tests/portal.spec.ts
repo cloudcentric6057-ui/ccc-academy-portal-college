@@ -1,62 +1,64 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ForbiddenException, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { NextRequest } from 'next/server';
+import { ForbiddenException, UnauthorizedException, BadRequestException } from '../src/lib/errors';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'fs';
 import * as path from 'path';
-import { EncryptionService } from '../src/common/crypto/encryption.service';
-import { StudentSandboxParamGuard } from '../src/common/guards/auth.guards';
-import { PostmanCollectionsService } from '../src/modules/postman-collections/postman-collections.service';
+import { EncryptionService } from '../src/lib/encryption';
+import * as authLib from '../src/lib/auth';
+import * as containerLib from '../src/repositories/container';
+import { formatErrorResponse } from '../src/lib/http';
+import { GET as studentsRouteGet } from '../app/api/students/[[...slug]]/route';
+import { GET as coursesRouteGet } from '../app/api/courses/[[...slug]]/route';
+import { PostmanCollectionsService } from '../src/services/postman-collections.service';
 import {
   SalesforceOAuthService,
   normalizeSfId,
   canonicalizeSalesforceUrl,
-} from '../src/modules/salesforce-oauth/salesforce-oauth.service';
-import { AuthService } from '../src/modules/auth/auth.service';
+} from '../src/services/salesforce-oauth.service';
+import { AuthService } from '../src/services/auth.service';
 import {
   SalesforceApiService,
   assertSafeApiName,
   assertSafeSfId,
   escapeSoqlLiteral,
-} from '../src/modules/salesforce-api/salesforce-api.service';
-import { AdminSalesforceService } from '../src/modules/salesforce-api/admin-salesforce.service';
+} from '../src/services/salesforce-api.service';
+import { AdminSalesforceService } from '../src/services/admin-salesforce.service';
 import {
   SalesforceVerificationService,
   UNVERIFIED_STUDENT_NOTICE,
-} from '../src/modules/salesforce-api/salesforce-verification.service';
-import { SandboxesService } from '../src/modules/sandboxes/sandboxes.service';
-import { StudentsService } from '../src/modules/students/students.service';
-import { CollegesService } from '../src/modules/colleges/colleges.service';
-import { CoursesService } from '../src/modules/courses/courses.service';
-import { BatchesService } from '../src/modules/batches/batches.service';
-import { TrainersService } from '../src/modules/trainers/trainers.service';
-import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
-import { TrailheadService } from '../src/modules/dashboard/trailhead.service';
-import { DashboardService } from '../src/modules/dashboard/dashboard.service';
-import { CoordinatorStudentsService } from '../src/modules/students/coordinator-students.service';
-import { CoordinatorStudentDetailsService } from '../src/modules/students/coordinator-student-details.service';
-import { CoordinatorSessionsService } from '../src/modules/dashboard/coordinator-sessions.service';
-import { CoordinatorLeaderboardService } from '../src/modules/dashboard/coordinator-leaderboard.service';
-import { AdminSessionsService } from '../src/modules/dashboard/admin-sessions.service';
-import { AdminLeaderboardService } from '../src/modules/dashboard/admin-leaderboard.service';
-import { CoordinatorTrailheadService } from '../src/modules/trailhead/coordinator-trailhead.service';
-import { AdminTrailheadService } from '../src/modules/trailhead/admin-trailhead.service';
-import { CoordinatorReportsService } from '../src/modules/reports/coordinator-reports.service';
-import { CoordinatorProfileService } from '../src/modules/coordinators/coordinator-profile.service';
-import { CoordinatorDashboardService } from '../src/modules/dashboard/coordinator-dashboard.service';
-import { StudentSessionsService } from '../src/modules/dashboard/student-sessions.service';
-import { StudentLeaderboardService } from '../src/modules/dashboard/student-leaderboard.service';
-import { computeRankProgress, parseTrailblazerInput } from '../src/modules/trailhead/trailhead-rank.util';
-import { TrailheadProfileService } from '../src/modules/trailhead/trailhead-profile.service';
-import { TrailheadSyncService } from '../src/modules/trailhead/trailhead-sync.service';
-import { InquiriesService, DUPLICATE_INQUIRY_MESSAGE } from '../src/modules/inquiries/inquiries.service';
-import { TrailheadCertificationService } from '../src/modules/trailhead/trailhead-certification.service';
-import { CertificatesEligibilityService } from '../src/modules/certificates/certificates-eligibility.service';
-import { CertificatesService } from '../src/modules/certificates/certificates.service';
-import { StudentsController } from '../src/modules/students/students.controller';
-import { CoursesController } from '../src/modules/courses/courses.controller';
-import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
-import { isAllowedOrigin, extractClientIp } from '../src/common/utils/request-meta';
-import { ParentHasChildrenException, PARENT_DELETE_BLOCKED_MESSAGE } from '../src/common/utils/parent-child-guard';
+} from '../src/services/salesforce-verification.service';
+import { SandboxesService } from '../src/services/sandboxes.service';
+import { StudentsService } from '../src/services/students.service';
+import { CollegesService } from '../src/services/colleges.service';
+import { CoursesService } from '../src/services/courses.service';
+import { BatchesService } from '../src/services/batches.service';
+import { TrainersService } from '../src/services/trainers.service';
+import { CoordinatorsService } from '../src/services/coordinators.service';
+import { TrailheadService } from '../src/services/trailhead.service';
+import { DashboardService } from '../src/services/dashboard.service';
+import { CoordinatorStudentsService } from '../src/services/coordinator-students.service';
+import { CoordinatorStudentDetailsService } from '../src/services/coordinator-student-details.service';
+import { CoordinatorSessionsService } from '../src/services/coordinator-sessions.service';
+import { CoordinatorLeaderboardService } from '../src/services/coordinator-leaderboard.service';
+import { AdminSessionsService } from '../src/services/admin-sessions.service';
+import { AdminLeaderboardService } from '../src/services/admin-leaderboard.service';
+import { CoordinatorTrailheadService } from '../src/services/coordinator-trailhead.service';
+import { AdminTrailheadService } from '../src/services/admin-trailhead.service';
+import { CoordinatorReportsService } from '../src/services/coordinator-reports.service';
+import { CoordinatorProfileService } from '../src/services/coordinator-profile.service';
+import { CoordinatorDashboardService } from '../src/services/coordinator-dashboard.service';
+import { StudentSessionsService } from '../src/services/student-sessions.service';
+import { StudentLeaderboardService } from '../src/services/student-leaderboard.service';
+import { computeRankProgress, parseTrailblazerInput } from '../src/services/trailhead-rank.util';
+import { TrailheadProfileService } from '../src/services/trailhead-profile.service';
+import { TrailheadSyncService } from '../src/services/trailhead-sync.service';
+import { InquiriesService, DUPLICATE_INQUIRY_MESSAGE } from '../src/services/inquiries.service';
+import { TrailheadCertificationService } from '../src/services/trailhead-certification.service';
+import { CertificatesEligibilityService } from '../src/services/certificates-eligibility.service';
+import { CertificatesService } from '../src/services/certificates.service';
+import { isAllowedOrigin, extractClientIp } from '../src/lib/request-meta';
+import { ParentHasChildrenException, PARENT_DELETE_BLOCKED_MESSAGE } from '../src/utils/parent-child-guard';
 import {
   flattenValidationErrors,
   isComplexPasswordValue,
@@ -65,7 +67,7 @@ import {
   SF_ORG_ID_REGEX,
   SF_USER_ID_REGEX,
   CODE_REGEX,
-} from '../src/common/validation/field-validators';
+} from '../src/validators/field-validators';
 
 describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () => {
   describe('EncryptionService (AES-256-GCM)', () => {
@@ -1430,28 +1432,26 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       ).rejects.toThrow('Salesforce connection expired');
     });
 
-    it('rejects frontend Sandbox/Org override attempts in StudentSandboxParamGuard and canonicalizes Lightning refresh URLs', async () => {
-      const guard = new StudentSandboxParamGuard();
-      const mkCtx = (query: any, body: any = {}) =>
-        ({
-          switchToHttp: () => ({
-            getRequest: () => ({
-              user: {
-                roleCode: 'STUDENT',
-                studentId: 'stu-1',
-                assignedSandboxId: 'sbx-1',
-                verifiedOrgId: '00DO100000SlSYfMAN',
-              },
-              query,
-              body,
-            }),
-          }),
-        }) as any;
+    it('rejects frontend Sandbox/Org override attempts in assertStudentSandboxParams and canonicalizes Lightning refresh URLs', async () => {
+      const studentUser: any = {
+        roleCode: 'STUDENT',
+        studentId: 'stu-1',
+        assignedSandboxId: 'sbx-1',
+        verifiedOrgId: '00DO100000SlSYfMAN',
+      };
 
-      expect(guard.canActivate(mkCtx({ sandboxId: 'sbx-1', orgId: '00DO100000SlSYf' }))).toBe(true);
-      expect(() => guard.canActivate(mkCtx({ sandboxId: 'sbx-2' }))).toThrow(ForbiddenException);
-      expect(() => guard.canActivate(mkCtx({ orgId: '00DO100000SlVORAAA' }))).toThrow(ForbiddenException);
-      expect(() => guard.canActivate(mkCtx({}, { studentId: 'stu-2' }))).toThrow(ForbiddenException);
+      expect(() =>
+        authLib.assertStudentSandboxParams(studentUser, { sandboxId: 'sbx-1', orgId: '00DO100000SlSYf' }, {}),
+      ).not.toThrow();
+      expect(() => authLib.assertStudentSandboxParams(studentUser, { sandboxId: 'sbx-2' }, {})).toThrow(
+        ForbiddenException,
+      );
+      expect(() =>
+        authLib.assertStudentSandboxParams(studentUser, { orgId: '00DO100000SlVORAAA' }, {}),
+      ).toThrow(ForbiddenException);
+      expect(() => authLib.assertStudentSandboxParams(studentUser, {}, { studentId: 'stu-2' })).toThrow(
+        ForbiddenException,
+      );
 
       const enc = new EncryptionService({ get: () => undefined } as any);
       const prismaMock: any = {
@@ -1594,21 +1594,13 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       expect(sbxUpdate).toHaveBeenCalledTimes(1);
     });
 
-    it('AllExceptionsFilter preserves childRecords details and translates database FK errors (P2003) into 409 conflict', () => {
-      const filter = new AllExceptionsFilter();
-      const jsonFn = vi.fn();
-      const statusFn = vi.fn().mockReturnValue({ json: jsonFn });
-      const host: any = {
-        switchToHttp: () => ({
-          getResponse: () => ({ status: statusFn }),
-          getRequest: () => ({ method: 'DELETE', url: '/api/colleges/col-1' }),
-        }),
-      };
+    it('formatErrorResponse preserves childRecords details and translates database FK errors (P2003) into 409 conflict', async () => {
+      const req = new NextRequest('http://localhost:4000/api/colleges/col-1', { method: 'DELETE' });
 
       const err = new ParentHasChildrenException([{ id: 'bat-1', entityType: 'Batch', name: 'COEP B1' }], 'College');
-      filter.catch(err, host);
-      expect(statusFn).toHaveBeenCalledWith(409);
-      expect(jsonFn.mock.calls[0][0]).toMatchObject({
+      const res1 = formatErrorResponse(req, err);
+      expect(res1.status).toBe(409);
+      expect(await res1.json()).toMatchObject({
         statusCode: 409,
         error: 'PARENT_HAS_CHILDREN',
         message: PARENT_DELETE_BLOCKED_MESSAGE,
@@ -1616,9 +1608,9 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       });
 
       const fkErr = Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' });
-      filter.catch(fkErr, host);
-      expect(statusFn).toHaveBeenLastCalledWith(409);
-      expect(jsonFn.mock.calls[1][0]).toMatchObject({
+      const res2 = formatErrorResponse(req, fkErr);
+      expect(res2.status).toBe(409);
+      expect(await res2.json()).toMatchObject({
         statusCode: 409,
         error: 'PARENT_HAS_CHILDREN',
         message: PARENT_DELETE_BLOCKED_MESSAGE,
@@ -1790,18 +1782,14 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
         fieldErrors: { studentId: 'This Student ID already exists.' },
       });
 
-      // P2002 race condition mapped cleanly to fieldErrors in AllExceptionsFilter
-      const filter = new AllExceptionsFilter();
-      const jsonFn = vi.fn();
-      const statusFn = vi.fn().mockReturnValue({ json: jsonFn });
-      filter.catch(Object.assign(new Error('Unique constraint'), { code: 'P2002', meta: { target: ['email'] } }), {
-        switchToHttp: () => ({
-          getResponse: () => ({ status: statusFn }),
-          getRequest: () => ({ method: 'POST', url: '/api/students' }),
-        }),
-      } as any);
-      expect(statusFn).toHaveBeenCalledWith(409);
-      expect(jsonFn.mock.calls[0][0]).toMatchObject({
+      // P2002 race condition mapped cleanly to fieldErrors in formatErrorResponse
+      const postReq = new NextRequest('http://localhost:4000/api/students', { method: 'POST' });
+      const p2002Res = formatErrorResponse(
+        postReq,
+        Object.assign(new Error('Unique constraint'), { code: 'P2002', meta: { target: ['email'] } }),
+      );
+      expect(p2002Res.status).toBe(409);
+      expect(await p2002Res.json()).toMatchObject({
         error: 'DUPLICATE_RECORD',
         field: 'email',
         fieldErrors: { email: 'A record with the same unique identifier already exists.' },
@@ -2092,24 +2080,68 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
           batch: { trainerId: 'trn-other' },
         }),
       };
-      const stuCtrl = new StudentsController(studentsSvcMock);
-      await expect(
-        stuCtrl.findOne({ roleCode: 'TRAINER', trainerId: 'trn-1' } as any, 'stu-other'),
-      ).rejects.toThrow(ForbiddenException);
-      await expect(
-        stuCtrl.findOne({ roleCode: 'COLLEGE_COORDINATOR', collegeId: 'col-1' } as any, 'stu-other'),
-      ).rejects.toThrow(ForbiddenException);
-
       const coursesSvcMock: any = {
         list: vi.fn().mockResolvedValue([]),
         listForTrainer: vi.fn().mockResolvedValue([]),
       };
-      const coursesCtrl = new CoursesController(coursesSvcMock);
-      await coursesCtrl.list({ roleCode: 'TRAINER', trainerId: 'trn-1', collegeId: 'col-1' } as any, 'col-other');
-      expect(coursesSvcMock.listForTrainer).toHaveBeenCalledWith('trn-1', 'col-1');
 
-      await coursesCtrl.list({ roleCode: 'COLLEGE_COORDINATOR', collegeId: 'col-1' } as any, 'col-other');
-      expect(coursesSvcMock.list).toHaveBeenCalledWith('col-1');
+      const servicesSpy = vi.spyOn(containerLib, 'getServices').mockReturnValue({
+        students: studentsSvcMock,
+        courses: coursesSvcMock,
+      } as any);
+      const authSpy = vi.spyOn(authLib, 'authenticateRequest');
+
+      try {
+        authSpy.mockResolvedValueOnce({
+          roleCode: 'TRAINER',
+          trainerId: 'trn-1',
+          permissions: ['students:read'],
+        } as any);
+        const trainerStuRes = await studentsRouteGet(
+          new NextRequest('http://localhost:4000/api/students/stu-other'),
+          { params: Promise.resolve({ slug: ['stu-other'] }) },
+        );
+        expect(trainerStuRes.status).toBe(403);
+
+        authSpy.mockResolvedValueOnce({
+          roleCode: 'COLLEGE_COORDINATOR',
+          collegeId: 'col-1',
+          permissions: ['students:read'],
+        } as any);
+        const coordStuRes = await studentsRouteGet(
+          new NextRequest('http://localhost:4000/api/students/stu-other'),
+          { params: Promise.resolve({ slug: ['stu-other'] }) },
+        );
+        expect(coordStuRes.status).toBe(403);
+
+        authSpy.mockResolvedValueOnce({
+          roleCode: 'TRAINER',
+          trainerId: 'trn-1',
+          collegeId: 'col-1',
+          permissions: ['courses:read'],
+        } as any);
+        const trainerCoursesRes = await coursesRouteGet(
+          new NextRequest('http://localhost:4000/api/courses?collegeId=col-other'),
+          { params: Promise.resolve({}) },
+        );
+        expect(trainerCoursesRes.status).toBe(200);
+        expect(coursesSvcMock.listForTrainer).toHaveBeenCalledWith('trn-1', 'col-1');
+
+        authSpy.mockResolvedValueOnce({
+          roleCode: 'COLLEGE_COORDINATOR',
+          collegeId: 'col-1',
+          permissions: ['courses:read'],
+        } as any);
+        const coordCoursesRes = await coursesRouteGet(
+          new NextRequest('http://localhost:4000/api/courses?collegeId=col-other'),
+          { params: Promise.resolve({}) },
+        );
+        expect(coordCoursesRes.status).toBe(200);
+        expect(coursesSvcMock.list).toHaveBeenCalledWith('col-1');
+      } finally {
+        authSpy.mockRestore();
+        servicesSpy.mockRestore();
+      }
     });
 
     it('allows LAN IPv4 dev origins in non-production CORS and rejects untrusted origins', () => {
@@ -4753,6 +4785,126 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       });
       expect(updated.session.status).toBe('COMPLETED');
       expect(updated.session.title).toBe('Completed Agentforce Workshop');
+    });
+  });
+
+  describe('Automatic Salesforce OAuth Token Generation & Renewal', () => {
+    it('appends refresh_token scope in PKCE auth URL and auto-generates token when expired without refresh token', async () => {
+      const enc = new EncryptionService({ get: () => undefined } as any);
+      const clientSecretEnc = enc.encrypt('sf-secret');
+      const studentRow: any = {
+        id: 'stu-3',
+        userId: 'u-stu3',
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        salesforceUsername: 'pradip@cloudcentric.in.coep1',
+        salesforceUserId: '0051U000002XNmxQAG',
+        salesforceOrganizationId: '00D0100000SlVORAAA',
+        assignedSandboxId: 'sbx-02',
+        user: { id: 'u-stu3', isActive: true },
+        assignments: [{ salesforceOrgId: 'sbx-02', isActive: true }],
+        assignedSandbox: {
+          id: 'sbx-02',
+          name: 'Sandbox 02',
+          orgId: '00D0100000SlVORAAA',
+          orgKind: 'SANDBOX',
+          sandboxType: 'DEVELOPER',
+          status: 'ACTIVE',
+          loginUrl: 'https://test.salesforce.com',
+          instanceUrl: 'https://cloudcentric--coep1.sandbox.my.salesforce.com',
+          configuration: {
+            oauthClientId: 'cid-02',
+            oauthClientSecretEnc: clientSecretEnc,
+            scopes: 'api openid',
+          },
+        },
+      };
+      const connRow: any = {
+        id: 'conn-exp-auto',
+        userId: 'u-stu3',
+        salesforceOrgId: 'sbx-02',
+        salesforceUserId: '0051U000002XNmxQAG',
+        salesforceUsername: 'pradip@cloudcentric.in.coep1',
+        accessTokenEnc: enc.encrypt('expired-access'),
+        refreshTokenEnc: null,
+        instanceUrl: 'https://cloudcentric--coep1.sandbox.my.salesforce.com',
+        expiresAt: new Date(Date.now() - 60_000),
+        isRevoked: false,
+        connectionStatus: 'VERIFIED',
+        salesforceOrg: studentRow.assignedSandbox,
+      };
+
+      const prismaMock: any = {
+        student: {
+          findFirst: vi.fn().mockImplementation(async () => ({ ...studentRow })),
+          update: vi.fn().mockImplementation(async ({ data }: any) => Object.assign(studentRow, data)),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        user: { update: vi.fn().mockResolvedValue({}) },
+        studentSession: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+        invitation: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+        salesforceOAuthConnection: {
+          findUnique: vi.fn().mockImplementation(async () => ({ ...connRow })),
+          upsert: vi.fn().mockImplementation(async ({ update }: any) => Object.assign(connRow, update)),
+          update: vi.fn().mockImplementation(async ({ data }: any) => Object.assign(connRow, data)),
+        },
+        metadataSyncHistory: { findFirst: vi.fn().mockResolvedValue(null) },
+        $transaction: vi.fn().mockImplementation(async (fn: any) => fn(prismaMock)),
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init: any) => {
+        const url = String(input);
+        const body = String(init?.body || '');
+        if (url.includes('/services/oauth2/token')) {
+          return new Response(
+            JSON.stringify({
+              access_token: body.includes('refresh_token') ? 'refreshed-pkce-token' : 'auto-client-cred-token',
+              instance_url: 'https://cloudcentric--coep1.sandbox.my.salesforce.com',
+              expires_in: 7200,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url.includes('/services/oauth2/userinfo')) {
+          return new Response(
+            JSON.stringify({
+              user_id: '0051U000002XNmxQAG',
+              organization_id: '00D0100000SlVORAAA',
+              preferred_username: 'pradip@cloudcentric.in.coep1',
+              email: 'pradip@cloudcentric.in',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+      try {
+        const sfOAuth = new SalesforceOAuthService(prismaMock, enc);
+        const verSvc = new SalesforceVerificationService(prismaMock, sfOAuth);
+
+        const resolved = await verSvc.resolveForStudent('stu-3');
+        expect(resolved.verified).toBe(true);
+        expect(resolved.status).toBe('VERIFIED');
+        expect(enc.decrypt(connRow.accessTokenEnc)).toBe('auto-client-cred-token');
+
+        // Also test refresh_token branch updates expiresAt and extends token
+        connRow.refreshTokenEnc = enc.encrypt('rt-valid-1');
+        connRow.expiresAt = new Date(Date.now() - 5_000);
+        const refreshed = await sfOAuth.ensureStudentAccessToken('stu-3');
+        expect(refreshed.renewed).toBe(true);
+        expect(refreshed.method).toBe('REFRESH_TOKEN');
+        expect(refreshed.accessToken).toBe('refreshed-pkce-token');
+        expect(connRow.expiresAt.getTime()).toBeGreaterThan(Date.now() + 3600_000);
+
+        // Enforces strict identity isolation: rejects mismatching Connected App username
+        connRow.refreshTokenEnc = null;
+        connRow.expiresAt = new Date(Date.now() - 5_000);
+        studentRow.salesforceUsername = 'different.student@cloudcentric.in';
+        await expect(sfOAuth.ensureStudentAccessToken('stu-3')).rejects.toThrow('does not match your registered Salesforce Username');
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
   });
 });

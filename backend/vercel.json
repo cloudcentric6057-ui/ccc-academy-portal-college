@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm install",
+  "buildCommand": "npx prisma generate && npm run build",
+  "functions": {
+    "app/api/admin/**": {
+      "maxDuration": 60
+    },
+    "app/api/coordinator/**": {
+      "maxDuration": 60
+    },
+    "app/api/salesforce/**": {
+      "maxDuration": 60
+    },
+    "app/api/student/**": {
+      "maxDuration": 60
+    },
+    "app/api/auth/**": {
+      "maxDuration": 30
+    }
+  }
+}

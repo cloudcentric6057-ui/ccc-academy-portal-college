@@ -8,6 +8,7 @@ import FormModal from '../../components/common/FormModal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import { Badge, StatusBadge } from '../../components/common/Badge.jsx';
 import { sandboxesService, collegesService, authService } from '../../services/portal.service.js';
+import { resolveApiBaseUrl } from '../../services/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { useGuardedDelete } from '../../hooks/useGuardedDelete.js';
 import { validators } from '../../utils/formValidators.js';
@@ -96,7 +97,7 @@ export default function SandboxesPage() {
       onSuccess: load,
     });
 
-  const defaultCallback = `${window.location.origin.replace(/:\d+$/, ':4000')}/api/auth/salesforce/callback`;
+  const defaultCallback = `${resolveApiBaseUrl().startsWith('http') ? resolveApiBaseUrl() : `${window.location.origin}${resolveApiBaseUrl()}`}/auth/salesforce/callback`;
 
   const fields = (o) => [
     {
