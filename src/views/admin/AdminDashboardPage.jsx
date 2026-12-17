@@ -178,6 +178,7 @@ export default function AdminDashboardPage() {
             <div className="flex items-center gap-6 flex-wrap">
               <DonutChart
                 items={data.studentsBySandbox.map((s, i) => ({
+                  key: s.id || `${s.name}-${i}`,
                   label: s.name,
                   value: s.count,
                   color: CHART_COLORS[i % CHART_COLORS.length],
@@ -186,6 +187,7 @@ export default function AdminDashboardPage() {
               />
               <Legend
                 items={data.studentsBySandbox.map((s, i) => ({
+                  key: s.id || `${s.name}-${i}`,
                   label: `${s.name} (${s.verifiedCount ?? 0} verified)`,
                   color: CHART_COLORS[i % CHART_COLORS.length],
                   value: s.count,
@@ -209,7 +211,8 @@ export default function AdminDashboardPage() {
         >
           {data.studentsByBatch.length ? (
             <HorizontalBars
-              items={data.studentsByBatch.map((b) => ({
+              items={data.studentsByBatch.map((b, i) => ({
+                key: b.id || `${b.code}-${i}`,
                 label: `${b.code} (${b.collegeCode})`,
                 value: b.count,
                 sub: b.name,

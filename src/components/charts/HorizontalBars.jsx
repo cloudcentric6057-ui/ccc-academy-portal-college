@@ -10,7 +10,7 @@ export default function HorizontalBars({ items, max, fmt = (v) => num(v), color 
       {items.map((i, idx) => {
         const pct = clamp((i.value / (i.max || mx)) * 100, 0, 100);
         return (
-          <li key={i.label || idx}>
+          <li key={i.key ?? `${i.label ?? 'bar'}-${idx}`}>
             <div className="flex justify-between gap-2.5 mb-1.5 font-semibold text-[13px]">
               <span>{i.label}</span>
               <span className="text-[#4d595e] tabular-nums">{i.text ?? fmt(i.value)}</span>

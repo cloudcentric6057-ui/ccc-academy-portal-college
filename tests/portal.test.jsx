@@ -61,6 +61,9 @@ import {
 } from '../src/views/student/StudentModulePages.jsx';
 import { validators } from '../src/utils/formValidators.js';
 import { salesforceService, dashboardService } from '../src/services/portal.service.js';
+import { Legend } from '../src/components/charts/Legend.jsx';
+import DonutChart from '../src/components/charts/DonutChart.jsx';
+import HorizontalBars from '../src/components/charts/HorizontalBars.jsx';
 
 const mockAuthState = {
   user: null,
@@ -4709,6 +4712,54 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     } finally {
       URL.createObjectURL = createObjUrlOrig;
       URL.revokeObjectURL = revokeObjUrlOrig;
+    }
+  });
+
+  it('renders Legend, DonutChart, and HorizontalBars with duplicate labels without React duplicate-key warnings', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          <div>
+            <Legend
+              items={[
+                { key: 'sbx-1', label: 'Sandbox 02 (0 verified)', color: '#3385f0', value: 1 },
+                { key: 'sbx-2', label: 'Sandbox 02 (0 verified)', color: '#7c5cff', value: 2 },
+                { label: 'Sandbox 02 (0 verified)', color: '#14a8b8', value: 3 },
+              ]}
+            />
+            <DonutChart
+              items={[
+                { key: 'sbx-1', label: 'Sandbox 02', color: '#3385f0', value: 1 },
+                { label: 'Sandbox 02', color: '#7c5cff', value: 2 },
+              ]}
+              center={{ value: 3, label: 'students' }}
+            />
+            <HorizontalBars
+              items={[
+                { key: 'b-1', label: 'B1 (SRM)', value: 5 },
+                { label: 'B1 (SRM)', value: 7 },
+              ]}
+            />
+          </div>,
+        );
+      });
+
+      const dupKeyCalls = errSpy.mock.calls.filter((args) =>
+        args.some((a) => String(a).includes('same key')),
+      );
+      expect(dupKeyCalls).toHaveLength(0);
+      expect(container.textContent).toContain('Sandbox 02 (0 verified)');
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      errSpy.mockRestore();
     }
   });
 });

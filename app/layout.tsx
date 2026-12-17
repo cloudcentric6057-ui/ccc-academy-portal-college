@@ -1,5 +1,20 @@
 import React from 'react';
+import { Plus_Jakarta_Sans, Spline_Sans_Mono } from 'next/font/google';
 import '../src/styles/styles.css';
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-plus-jakarta-sans',
+  display: 'swap',
+});
+
+const splineSansMono = Spline_Sans_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-spline-sans-mono',
+  display: 'swap',
+});
 
 export const metadata = {
   title: 'CloudCentric Academy Portal',
@@ -13,16 +28,8 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body>
+    <html lang="en" className={`${plusJakartaSans.variable} ${splineSansMono.variable}`}>
+      <body className={plusJakartaSans.className}>
         <div id="root" aria-live="polite">
           {children}
         </div>

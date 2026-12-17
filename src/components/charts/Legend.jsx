@@ -19,7 +19,7 @@ export function Legend({ items }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 list-none p-0 mt-2.5 mb-0 text-[12px] text-[#4d595e] font-semibold">
       {items.map((item, idx) => (
-        <li key={item.label || idx}>
+        <li key={item.key ?? `${item.label ?? 'item'}-${idx}`}>
           <i className="inline-block w-2.5 h-2.5 rounded-[3px] mr-1.5" style={{ background: item.color }} />
           {item.label}
           {item.value != null ? (

@@ -19,7 +19,7 @@ export default function DonutChart({ items, size = 168, center }) {
         {segments.map((it, idx) =>
           it.p > 0 ? (
             <circle
-              key={it.label || idx}
+              key={it.key ?? `${it.label ?? 'segment'}-${idx}`}
               cx="21"
               cy="21"
               r="15.9155"

@@ -27,7 +27,7 @@ export function PlatformLogoMark({
                 fill="#FFFFFF"
                 fontSize="6.6"
                 fontWeight="800"
-                fontFamily="system-ui, sans-serif"
+                fontFamily="var(--font-plus-jakarta-sans), 'Plus Jakarta Sans', system-ui, sans-serif"
               >
                 salesforce
               </text>
@@ -115,7 +115,7 @@ export function PlatformLogoMark({
               fill="#FFFFFF"
               fontSize="14.5"
               fontWeight="900"
-              fontFamily="system-ui, sans-serif"
+              fontFamily="var(--font-plus-jakarta-sans), 'Plus Jakarta Sans', system-ui, sans-serif"
               letterSpacing="0.5"
             >
               SAP
