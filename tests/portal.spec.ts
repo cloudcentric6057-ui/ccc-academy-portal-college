@@ -2300,26 +2300,33 @@ describe('Backend Security, Isolation, Postman Parser & Enrollment Tests', () =>
       };
 
       const svc = new TrailheadService(prismaMock);
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('offline unit test'));
 
-      const empty = await svc.fetchPublicProfile('   ');
-      expect(empty.status).toBe('NOT_CONFIGURED');
-      expect(empty.configured).toBe(false);
-      expect(empty.recentBadges).toEqual([]);
+      try {
+        const empty = await svc.fetchPublicProfile('   ');
+        expect(empty.status).toBe('NOT_CONFIGURED');
+        expect(empty.configured).toBe(false);
+        expect(empty.recentBadges).toEqual([]);
 
-      const connected = await svc.fetchPublicProfile('@rkashyap83', true);
-      expect(connected.status).toBe('CONNECTED');
-      expect(connected.username).toBe('rkashyap83');
-      expect(connected.points).toBe(3365);
-      expect(connected.badgesCount).toBe(6);
-      expect(connected.recentBadges.map((b) => b.name)).toEqual([
-        'Reports & Dashboards for Lightning',
-        'Salesforce Platform Basics',
-      ]);
+        const connected = await svc.fetchPublicProfile('@rkashyap83', true);
+        expect(connected.status).toBe('CONNECTED');
+        expect(connected.username).toBe('rkashyap83');
+        expect(connected.points).toBe(3365);
+        expect(connected.badgesCount).toBe(6);
+        expect(connected.recentBadges.map((b) => b.name)).toEqual([
+          'Reports & Dashboards for Lightning',
+          'Salesforce Platform Basics',
+        ]);
 
-      const unavailable = await svc.fetchPublicProfile('unlinked-handle', true);
-      expect(unavailable.status).toBe('UNAVAILABLE');
-      expect(unavailable.points).toBeNull();
-      expect(unavailable.recentBadges).toEqual([]);
+        const unavailable = await svc.fetchPublicProfile('unlinked-handle', true);
+        expect(unavailable.status).toBe('UNAVAILABLE');
+        expect(unavailable.points).toBeNull();
+        expect(unavailable.recentBadges).toEqual([]);
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
 
     it('computes dynamic Sandbox login metrics, 12-week/90-day series, batch rank/avg, and points trend for logged-in student', async () => {
