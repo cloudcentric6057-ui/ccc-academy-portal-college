@@ -15,6 +15,17 @@ export function resolveSafeFrontendOrigin(req: NextRequest): string {
   if (rawOrigin && isAllowedOrigin(rawOrigin, allowedOrigins, isProd)) {
     return rawOrigin;
   }
+  const host = String(req.headers.get('x-forwarded-host') || req.headers.get('host') || '')
+    .split(',')[0]
+    .trim();
+  if (host) {
+    const protoHeader = String(req.headers.get('x-forwarded-proto') || '').split(',')[0].trim();
+    const proto = protoHeader || (isProd ? 'https' : 'http');
+    const derived = `${proto}://${host}`.replace(/\/+$/, '');
+    if (isAllowedOrigin(derived, allowedOrigins, isProd)) {
+      return derived;
+    }
+  }
   return defaultOrigin;
 }
 

@@ -1,16 +1,9 @@
 import axios from 'axios';
 
 export function resolveApiBaseUrl() {
-  const configured = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api').replace(/\/+$/, '');
-  if (
-    typeof window !== 'undefined' &&
-    import.meta.env.DEV &&
-    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configured) &&
-    !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
-  ) {
-    return '/api';
-  }
-  return configured;
+  const configured =
+    (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_BASE_URL) || '/api';
+  return String(configured).replace(/\/+$/, '') || '/api';
 }
 
 const baseURL = resolveApiBaseUrl();

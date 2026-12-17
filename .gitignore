@@ -1,7 +1,7 @@
 node_modules/
 dist/
 .next/
-backend/next-env.d.ts
+next-env.d.ts
 *.tsbuildinfo
 .env
 .env.*

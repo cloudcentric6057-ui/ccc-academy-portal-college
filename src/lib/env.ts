@@ -11,7 +11,8 @@ export function isProdEnv(): boolean {
 }
 
 export function getFrontendUrls(): string[] {
-  const raw = process.env.FRONTEND_URL || 'http://localhost:5173';
+  const vercelUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '';
+  const raw = process.env.FRONTEND_URL || vercelUrl || 'http://localhost:4000';
   return raw
     .split(',')
     .map((s) => s.trim().replace(/\/+$/, ''))
@@ -19,5 +20,5 @@ export function getFrontendUrls(): string[] {
 }
 
 export function getPrimaryFrontendUrl(): string {
-  return getFrontendUrls()[0] || 'http://localhost:5173';
+  return getFrontendUrls()[0] || 'http://localhost:4000';
 }

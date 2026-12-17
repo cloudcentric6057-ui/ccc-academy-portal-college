@@ -97,7 +97,12 @@ export default function SandboxesPage() {
       onSuccess: load,
     });
 
-  const defaultCallback = `${resolveApiBaseUrl().startsWith('http') ? resolveApiBaseUrl() : `${window.location.origin}${resolveApiBaseUrl()}`}/auth/salesforce/callback`;
+  const apiBase = resolveApiBaseUrl();
+  const originFallback =
+    typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+      ? window.location.origin
+      : 'http://localhost:4000';
+  const defaultCallback = `${apiBase.startsWith('http') ? apiBase : `${originFallback}${apiBase}`}/auth/salesforce/callback`;
 
   const fields = (o) => [
     {

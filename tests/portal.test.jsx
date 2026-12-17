@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRoot } from 'react-dom/client';
@@ -14,50 +15,50 @@ if (!globalThis.ResizeObserver) {
 }
 
 import { ROLE_LABELS, homePathForRole } from '../src/contexts/AuthContext.jsx';
-import LoginPage from '../src/pages/auth/LoginPage.jsx';
+import LoginPage from '../src/views/auth/LoginPage.jsx';
 import ProtectedRoute from '../src/guards/ProtectedRoute.jsx';
 import StudentEnrollmentModal from '../src/components/modals/StudentEnrollmentModal.jsx';
-import ObjectExplorerPage from '../src/pages/student/ObjectExplorerPage.jsx';
-import MetadataExplorerPage from '../src/pages/student/MetadataExplorerPage.jsx';
-import StudentActivityLogsPage from '../src/pages/student/StudentActivityLogsPage.jsx';
-import StudentDashboardPage from '../src/pages/student/StudentDashboardPage.jsx';
+import ObjectExplorerPage from '../src/views/student/ObjectExplorerPage.jsx';
+import MetadataExplorerPage from '../src/views/student/MetadataExplorerPage.jsx';
+import StudentActivityLogsPage from '../src/views/student/StudentActivityLogsPage.jsx';
+import StudentDashboardPage from '../src/views/student/StudentDashboardPage.jsx';
 import TrailheadProfile from '../src/components/trailhead/TrailheadProfile.jsx';
 import RecentTrailheadBadges from '../src/components/student-performance/RecentTrailheadBadges.jsx';
 import SearchableSelect from '../src/components/common/SearchableSelect.jsx';
-import RecordsExplorerPage from '../src/pages/student/RecordsExplorerPage.jsx';
-import Home from '../src/pages/Home.jsx';
-import CertificateVerificationPage from '../src/pages/public/CertificateVerificationPage.jsx';
-import MySalesforceData from '../src/pages/student/MySalesforceData.jsx';
-import AdminSandboxMonitoringPage from '../src/pages/admin/AdminSandboxMonitoringPage.jsx';
-import AdminDashboardPage from '../src/pages/admin/AdminDashboardPage.jsx';
-import AdminLeaderboardPage from '../src/pages/admin/AdminLeaderboardPage.jsx';
-import AdminTrailheadPage from '../src/pages/admin/AdminTrailheadPage.jsx';
-import AdminReportsPage from '../src/pages/admin/ReportsPage.jsx';
-import AdminStudentsPage from '../src/pages/admin/StudentsPage.jsx';
-import AdminCollegesPage from '../src/pages/admin/CollegesPage.jsx';
-import AdminBatchesPage from '../src/pages/admin/BatchesPage.jsx';
+import RecordsExplorerPage from '../src/views/student/RecordsExplorerPage.jsx';
+import Home from '../src/views/Home.jsx';
+import CertificateVerificationPage from '../src/views/public/CertificateVerificationPage.jsx';
+import MySalesforceData from '../src/views/student/MySalesforceData.jsx';
+import AdminSandboxMonitoringPage from '../src/views/admin/AdminSandboxMonitoringPage.jsx';
+import AdminDashboardPage from '../src/views/admin/AdminDashboardPage.jsx';
+import AdminLeaderboardPage from '../src/views/admin/AdminLeaderboardPage.jsx';
+import AdminTrailheadPage from '../src/views/admin/AdminTrailheadPage.jsx';
+import AdminReportsPage from '../src/views/admin/ReportsPage.jsx';
+import AdminStudentsPage from '../src/views/admin/StudentsPage.jsx';
+import AdminCollegesPage from '../src/views/admin/CollegesPage.jsx';
+import AdminBatchesPage from '../src/views/admin/BatchesPage.jsx';
 import CoordinatorStudentsPage from '../src/components/coordinator/students/StudentsPage.jsx';
 import CoordinatorStudentDetailsPage from '../src/components/coordinator/students/details/StudentDetailsPage.jsx';
-import InquiriesPage from '../src/pages/admin/InquiriesPage.jsx';
+import InquiriesPage from '../src/views/admin/InquiriesPage.jsx';
 import { ConfirmProvider } from '../src/context/ConfirmContext.jsx';
 import { useGuardedDelete } from '../src/hooks/useGuardedDelete.js';
 import FormModal from '../src/components/common/FormModal.jsx';
-import TrainersPage from '../src/pages/admin/TrainersPage.jsx';
-import CoordinatorsPage from '../src/pages/admin/CoordinatorsPage.jsx';
-import ProfilePage from '../src/pages/shared/ProfilePage.jsx';
+import TrainersPage from '../src/views/admin/TrainersPage.jsx';
+import CoordinatorsPage from '../src/views/admin/CoordinatorsPage.jsx';
+import ProfilePage from '../src/views/shared/ProfilePage.jsx';
 import PortalLayout from '../src/layouts/PortalLayout.jsx';
-import CoordinatorDashboardPage from '../src/pages/coordinator/CoordinatorDashboardPage.jsx';
-import CoordinatorSessionsPage from '../src/pages/coordinator/CoordinatorSessionsPage.jsx';
-import CoordinatorLeaderboardPage from '../src/pages/coordinator/CoordinatorLeaderboardPage.jsx';
-import CoordinatorTrailheadPage from '../src/pages/coordinator/CoordinatorTrailheadPage.jsx';
-import CoordinatorReportsPage from '../src/pages/coordinator/CoordinatorReportsPage.jsx';
+import CoordinatorDashboardPage from '../src/views/coordinator/CoordinatorDashboardPage.jsx';
+import CoordinatorSessionsPage from '../src/views/coordinator/CoordinatorSessionsPage.jsx';
+import CoordinatorLeaderboardPage from '../src/views/coordinator/CoordinatorLeaderboardPage.jsx';
+import CoordinatorTrailheadPage from '../src/views/coordinator/CoordinatorTrailheadPage.jsx';
+import CoordinatorReportsPage from '../src/views/coordinator/CoordinatorReportsPage.jsx';
 import CoordinatorProfilePage from '../src/components/coordinator/profile/CoordinatorProfilePage.jsx';
 import {
   StudentPerformancePage,
   StudentSessionsPage,
   StudentLeaderboardPage,
   StudentCertificatePage,
-} from '../src/pages/student/StudentModulePages.jsx';
+} from '../src/views/student/StudentModulePages.jsx';
 import { validators } from '../src/utils/formValidators.js';
 import { salesforceService, dashboardService } from '../src/services/portal.service.js';
 
