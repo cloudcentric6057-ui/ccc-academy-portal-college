@@ -145,13 +145,21 @@ export function formatErrorResponse(req: NextRequest, exception: unknown): NextR
   let code = 'INTERNAL_ERROR';
   const extra: Record<string, any> = {};
 
-  if (exception instanceof HttpException) {
-    status = exception.getStatus();
-    const res = exception.getResponse();
+  const isHttpLike =
+    exception instanceof HttpException ||
+    (typeof exception === 'object' &&
+      exception !== null &&
+      typeof (exception as any).getStatus === 'function' &&
+      typeof (exception as any).getResponse === 'function');
+
+  if (isHttpLike) {
+    const httpEx = exception as HttpException;
+    status = httpEx.getStatus();
+    const res = httpEx.getResponse();
     if (typeof res === 'string') {
       message = res;
     } else if (typeof res === 'object' && res !== null) {
-      message = res.message || exception.message;
+      message = res.message || httpEx.message;
       code = res.error || code;
       for (const key of [
         'field',

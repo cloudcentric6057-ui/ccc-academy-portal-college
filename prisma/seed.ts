@@ -12,7 +12,10 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const prisma = new PrismaClient();
+const seedDbUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
+const prisma = new PrismaClient(
+  seedDbUrl ? { datasources: { db: { url: seedDbUrl } } } : undefined,
+);
 
 function deriveEncryptionKey(): Buffer {
   const rawKey = process.env.ENCRYPTION_KEY || '';
@@ -133,24 +136,30 @@ async function main() {
   }
 
   const permRecords: Record<string, string> = {};
-  for (const p of PERMISSIONS) {
-    const perm = await prisma.permission.upsert({
-      where: { code: p.code },
-      update: { module: p.module, description: p.description },
-      create: p,
-    });
-    permRecords[p.code] = perm.id;
+  const existingPerms = await prisma.permission.findMany({
+    select: { id: true, code: true, module: true, description: true },
+  });
+  const permByCode = new Map(existingPerms.map((p) => [p.code, p]));
+  const missingPerms = PERMISSIONS.filter((p) => !permByCode.has(p.code));
+  if (missingPerms.length > 0) {
+    await prisma.permission.createMany({ data: missingPerms, skipDuplicates: true });
+  }
+  const allPerms = await prisma.permission.findMany({ select: { id: true, code: true } });
+  for (const p of allPerms) {
+    permRecords[p.code] = p.id;
   }
 
+  const rolePermRows: Array<{ roleId: string; permissionId: string }> = [];
   for (const [roleCode, permCodes] of Object.entries(ROLE_PERMISSION_MAP)) {
     const roleId = roleRecords[roleCode];
     for (const code of permCodes) {
-      await prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId, permissionId: permRecords[code] } },
-        update: {},
-        create: { roleId, permissionId: permRecords[code] },
-      });
+      if (roleId && permRecords[code]) {
+        rolePermRows.push({ roleId, permissionId: permRecords[code] });
+      }
     }
+  }
+  if (rolePermRows.length > 0) {
+    await prisma.rolePermission.createMany({ data: rolePermRows, skipDuplicates: true });
   }
 
   const superAdminEmail = process.env.SEED_SUPER_ADMIN_EMAIL || 'superadmin@cccinfotech.com';
