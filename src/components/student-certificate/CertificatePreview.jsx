@@ -68,7 +68,7 @@ export default function CertificatePreview({
           </div>
         ) : null}
 
-        <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-6 sm:p-8 shadow-xs print:shadow-none">
+        <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 sm:p-8 shadow-xs print:shadow-none">
           {/* Certificate Top Logos Row */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#EDF2F5]">
             <div className="flex items-center gap-2.5">
@@ -85,9 +85,9 @@ export default function CertificatePreview({
               </span>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#1E3A5F] bg-[#F4F8FA] border border-[#E8EEF1] px-3 py-1 rounded-full">
-              <Award size={14} className="text-[#D97706]" />
-              <span className="truncate max-w-[240px]">{student?.collegeName || 'Partner University'}</span>
+            <div className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#1E3A5F] bg-[#F4F8FA] border border-[#E8EEF1] px-3 py-1 rounded-full max-w-full">
+              <Award size={14} className="text-[#D97706] shrink-0" />
+              <span className="truncate max-w-full sm:max-w-[240px]">{student?.collegeName || 'Partner University'}</span>
             </div>
           </div>
 
@@ -133,7 +133,7 @@ export default function CertificatePreview({
               <div className="text-[11.5px] text-[#687780]">{tpl.signatoryTitle}</div>
             </div>
 
-            <div className="flex items-center gap-3 sm:text-right">
+            <div className="flex flex-wrap items-center gap-3 sm:text-right">
               <div className="text-[11.5px] text-[#687780] space-y-0.5">
                 <div className="font-semibold text-[#4D595E] font-mono">
                   Certificate ID: {certificate?.certificateId || 'Pending'}

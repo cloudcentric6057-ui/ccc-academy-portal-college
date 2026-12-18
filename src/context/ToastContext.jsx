@@ -19,11 +19,15 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toasts.length > 0 && (
-        <div className="fixed right-5 bottom-5 grid gap-2.5 z-[200]" role="status" aria-live="polite">
+        <div
+          className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-4 sm:bottom-5 grid gap-2.5 z-[200] sm:max-w-[380px]"
+          role="status"
+          aria-live="polite"
+        >
           {toasts.map((t) => (
             <div
               key={t.id}
-              className="bg-[#1b2124] text-white px-4 py-3 rounded-[10px] shadow-[var(--shadow-1)] flex gap-2.5 items-center font-semibold max-w-[380px] animate-[pop_.25s]"
+              className="bg-[#1b2124] text-white px-4 py-3 rounded-[10px] shadow-[var(--shadow-1)] flex gap-2.5 items-center font-semibold w-full animate-[pop_.25s]"
             >
               <span className={t.type === 'error' ? 'text-[#ff8a8e]' : 'text-[#5fe0a8]'}>
                 <Icon name={t.type === 'error' ? 'alert' : 'check'} size={18} />

@@ -160,7 +160,7 @@ export default function StudentActivityLogsPage({ mode = 'sync-activity' }) {
           />
           <input
             type="search"
-            className={`${INPUT_CLS} !w-72 !min-h-[36px] !py-1.5`}
+            className={`${INPUT_CLS} !w-full sm:!w-72 !min-h-[36px] !py-1.5`}
             placeholder={isApiLogs ? 'Search endpoint or HTTP status...' : 'Search event or status...'}
             value={search}
             onChange={(e) => {

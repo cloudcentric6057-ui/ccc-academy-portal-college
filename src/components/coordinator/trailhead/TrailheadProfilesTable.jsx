@@ -149,9 +149,9 @@ export default function TrailheadProfilesTable({
       </div>
 
       {/* Filter Toolbar */}
-      <div className="px-5 sm:px-6 pb-4 border-b border-[#EEF3F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 pb-4 border-b border-[#EEF3F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <div className="relative flex-1 min-w-[210px] max-w-[270px]">
+          <div className="relative w-full sm:flex-1 sm:min-w-[210px] sm:max-w-[270px]">
             <Search
               size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
@@ -372,7 +372,7 @@ export default function TrailheadProfilesTable({
           Showing {startIndex}–{endIndex} of {total}
         </div>
 
-        <nav aria-label="Trailhead profiles pagination" className="flex items-center gap-1">
+        <nav aria-label="Trailhead profiles pagination" className="flex items-center gap-1 flex-wrap justify-center">
           <button
             type="button"
             onClick={() => onPageChange?.(page - 1)}

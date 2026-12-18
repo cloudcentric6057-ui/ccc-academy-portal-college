@@ -39,7 +39,7 @@ export default function TrailheadTrackingCard({ data = {} }) {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
         {metrics.map((m) => (
           <div key={m.label} className="rounded-[12px] bg-[#EEF4F7] px-4 py-3.5">
             <div className="text-[19px] font-extrabold text-[#1B2124] tabular-nums leading-tight">

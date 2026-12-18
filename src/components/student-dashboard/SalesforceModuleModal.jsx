@@ -4,6 +4,7 @@ import { Download, Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { salesforceService } from '../../services/portal.service.js';
 import Badge from '../common/Badge.jsx';
 import EmptyState from '../common/EmptyState.jsx';
+import ModalPortal from '../common/ModalPortal.jsx';
 import { SkeletonTable } from '../common/Skeleton.jsx';
 import { INPUT_CLS, SELECT_CLS } from '../../utils/uiClasses.js';
 
@@ -362,23 +363,17 @@ export default function SalesforceModuleModal({
   const endNum = Math.min(filteredRows.length, safePage * pageSize);
 
   return (
-    <div
-      ref={backdropRef}
-      onMouseDown={(e) => {
-        if (e.target === backdropRef.current) onClose();
-      }}
-      className="fixed inset-0 bg-[#141c21]/50 grid place-items-center p-4 sm:p-6 z-[110] animate-[fade_.18s]"
-    >
+    <ModalPortal onClose={onClose} backdropRef={backdropRef} zClass="z-[110]">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="sf-module-modal-title"
-        className={`bg-white rounded-[16px] shadow-[var(--shadow-1)] ${
-          meta.isObjectsExplorer ? 'w-[min(1060px,100%)]' : 'w-[min(920px,100%)]'
-        } max-h-[calc(100vh-40px)] flex flex-col overflow-hidden animate-[pop_.2s]`}
+        className={`my-auto mx-auto bg-white rounded-[16px] shadow-[var(--shadow-1)] w-full ${
+          meta.isObjectsExplorer ? 'max-w-[1060px]' : 'max-w-[920px]'
+        } max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden animate-[pop_.2s]`}
       >
         {/* Header */}
-        <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4">
+        <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-4 flex items-start justify-between gap-3 shrink-0">
           <div>
             <h2 id="sf-module-modal-title" className="text-[19px] font-extrabold text-[#1B2124]">
               {meta.title}
@@ -398,13 +393,13 @@ export default function SalesforceModuleModal({
         </div>
 
         {/* Toolbar */}
-        <div className="px-6 pb-4 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="relative">
+        <div className="px-4 sm:px-6 pb-3 sm:pb-4 flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto flex-1 min-w-0">
+            <div className="relative w-full sm:w-auto">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7A8B93] pointer-events-none" />
               <input
                 type="search"
-                className={`${INPUT_CLS} !pl-9 !w-64 sm:!w-72 !min-h-[38px] !py-1.5 !rounded-[10px]`}
+                className={`${INPUT_CLS} !pl-9 !w-full sm:!w-72 !min-h-[38px] !py-1.5 !rounded-[10px]`}
                 placeholder={meta.searchPlaceholder || 'Search...'}
                 value={search}
                 onChange={(e) => {
@@ -416,7 +411,7 @@ export default function SalesforceModuleModal({
 
             {meta.isObjectsExplorer && (
               <select
-                className={`${SELECT_CLS} !w-36 !min-h-[38px] !py-1.5 !rounded-[10px] text-[13px]`}
+                className={`${SELECT_CLS} !w-full sm:!w-36 !min-h-[38px] !py-1.5 !rounded-[10px] text-[13px]`}
                 value={typeFilter}
                 onChange={(e) => {
                   setTypeFilter(e.target.value);
@@ -435,7 +430,7 @@ export default function SalesforceModuleModal({
             type="button"
             onClick={handleExportCsv}
             disabled={filteredRows.length === 0}
-            className="bg-white border border-[#D4DFE5] hover:bg-[#F4F8FA] text-[#1B2124] font-semibold text-[13px] px-3.5 py-2 rounded-[10px] inline-flex items-center gap-2 transition-colors disabled:opacity-50"
+            className="bg-white border border-[#D4DFE5] hover:bg-[#F4F8FA] text-[#1B2124] font-semibold text-[13px] px-3.5 py-2 rounded-[10px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 w-full sm:w-auto shrink-0"
           >
             <Download size={15} />
             <span>Export CSV</span>
@@ -598,6 +593,6 @@ export default function SalesforceModuleModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

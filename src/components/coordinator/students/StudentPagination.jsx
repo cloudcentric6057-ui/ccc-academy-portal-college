@@ -35,7 +35,7 @@ export default function StudentPagination({
         Showing {startIndex}–{endIndex} of {total}
       </div>
 
-      <nav aria-label="Students table pagination" className="flex items-center gap-1">
+      <nav aria-label="Students table pagination" className="flex items-center gap-1 flex-wrap justify-center">
         <button
           type="button"
           onClick={() => onPageChange?.(page - 1)}

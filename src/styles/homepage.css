@@ -28,6 +28,7 @@
   line-height: 1.6;
   color: var(--cc-text-primary);
   background: var(--cc-bg-light);
+  overflow-x: clip;
 }
 
 .cc-home h1 {
@@ -107,6 +108,9 @@
 .cc-header {
   position: sticky;
   top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
   z-index: 50;
   min-height: 74px;
   background: rgba(255, 255, 255, 0.94);
@@ -120,10 +124,12 @@
   box-shadow: 0 8px 24px rgba(14, 24, 36, 0.07);
 }
 
-.cc-nav-list {
-  display: flex;
-  align-items: center;
-  gap: 26px;
+@layer components {
+  .cc-nav-list {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
 }
 
 .cc-nav-link {
@@ -133,6 +139,8 @@
   padding: 6px 2px;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--cc-text-secondary);
   text-decoration: none !important;
   transition: color 0.18s ease;
@@ -191,6 +199,7 @@
   padding: 8px 14px;
   font-size: 13px;
   border-radius: 8px;
+  white-space: nowrap;
 }
 
 .btn-lg {

@@ -63,8 +63,8 @@ export default function AuditLogsPage() {
             }}
           />
 
-          <div className="flex gap-2.5 flex-wrap items-center">
-            <div className="relative w-[260px]">
+          <div className="flex gap-2.5 flex-wrap items-center w-full sm:w-auto">
+            <div className="relative w-full sm:w-[260px]">
               <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4d595e]" />
               <input
                 type="search"
@@ -78,7 +78,7 @@ export default function AuditLogsPage() {
               />
             </div>
             <select
-              className={`${SELECT_CLS} !w-auto min-w-[140px]`}
+              className={`${SELECT_CLS} w-full sm:!w-auto sm:min-w-[140px]`}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, CloudCog, Loader2, RefreshCw, X } from 'lucide-react';
+import ModalPortal from '../../common/ModalPortal.jsx';
 import { coordinatorStudentService } from '../../../services/coordinatorStudentService.js';
 
 export default function SalesforceSyncModal({
@@ -48,14 +49,14 @@ export default function SalesforceSyncModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sf-sync-modal-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[620px] max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between">
+    <ModalPortal onClose={onClose} closeOnBackdrop={!syncing} closeOnEscape={!syncing}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sf-sync-modal-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[620px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-[10px] bg-[#EBF4FF] text-[#1A6FE0] flex items-center justify-center">
               <CloudCog size={18} />
@@ -81,7 +82,7 @@ export default function SalesforceSyncModal({
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px] flex items-start gap-2">
               <AlertCircle size={15} className="shrink-0 mt-0.5" />
@@ -160,7 +161,7 @@ export default function SalesforceSyncModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3 rounded-[10px] bg-[#E7F8F0] text-[#059669]">
                   <div className="text-[11px] font-semibold uppercase">Synced</div>
                   <div className="text-[20px] font-extrabold mt-0.5">{result.syncedCount}</div>
@@ -176,8 +177,8 @@ export default function SalesforceSyncModal({
               </div>
 
               {(result.results || []).length > 0 ? (
-                <div className="border border-[#E7EEF2] rounded-[12px] overflow-hidden max-h-[220px] overflow-y-auto">
-                  <table className="w-full text-left border-collapse text-[12px]">
+                <div className="border border-[#E7EEF2] rounded-[12px] overflow-x-auto max-h-[220px] overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-[12px] min-w-[420px]">
                     <thead className="bg-[#F8FAFC] border-b border-[#E7EEF2] sticky top-0">
                       <tr>
                         <th className="py-2 px-3 font-semibold text-[#5C6B73]">Student</th>
@@ -213,7 +214,7 @@ export default function SalesforceSyncModal({
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+        <div className="px-4 sm:px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             disabled={syncing}
@@ -235,6 +236,6 @@ export default function SalesforceSyncModal({
           ) : null}
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

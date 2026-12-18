@@ -27,8 +27,8 @@ export default function PortalLayout({ title, children }) {
 
   return (
     <div
-      className={`min-h-screen grid grid-cols-1 ${
-        hasWideDedicatedSidebar ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-[264px_1fr]'
+      className={`min-h-screen w-full max-w-full overflow-x-clip grid grid-cols-1 ${
+        hasWideDedicatedSidebar ? 'lg:grid-cols-[300px_minmax(0,1fr)]' : 'lg:grid-cols-[264px_minmax(0,1fr)]'
       }`}
       id="app-shell"
     >
@@ -66,9 +66,9 @@ export default function PortalLayout({ title, children }) {
           onClick={() => setNavOpen(false)}
         />
       ) : null}
-      <div className="min-w-0 flex flex-col">
+      <div className="min-w-0 max-w-full flex flex-col">
         <Topbar title={title} onToggleNav={() => setNavOpen((o) => !o)} />
-        <main className="p-7 max-lg:px-4 max-lg:py-[18px] w-full focus:outline-none" id="main" tabIndex={-1}>
+        <main className="p-7 max-lg:px-3.5 max-lg:py-4 sm:max-lg:px-4 w-full min-w-0 max-w-full focus:outline-none" id="main" tabIndex={-1}>
           {children}
         </main>
       </div>

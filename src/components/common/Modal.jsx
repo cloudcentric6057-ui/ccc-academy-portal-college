@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
+import ModalPortal from './ModalPortal.jsx';
 import { btnClass } from '../../utils/uiClasses.js';
 
 export default function Modal({
@@ -98,7 +99,7 @@ export default function Modal({
 
   const content = (
     <>
-      <div className="px-6 py-2 overflow-y-auto" ref={bodyRef}>
+      <div className="px-4 sm:px-6 py-2 flex-1 min-h-0 overflow-y-auto" ref={bodyRef}>
         {error ? (
           <div
             className="bg-[#fdeaea] text-[#b4232a] rounded-[8px] px-3 py-2.5 font-semibold text-[13px] mb-3.5 flex gap-2 items-start"
@@ -110,7 +111,7 @@ export default function Modal({
         ) : null}
         {children}
       </div>
-      <div className="flex justify-end gap-2.5 px-6 pt-4 pb-[22px]">
+      <div className="flex flex-wrap justify-end gap-2.5 px-4 sm:px-6 pt-3 sm:pt-4 pb-4 sm:pb-[22px] shrink-0">
         <button type="button" className={btnClass('secondary')} data-close onClick={onClose}>
           {closeLabel}
         </button>
@@ -131,26 +132,20 @@ export default function Modal({
   );
 
   return (
-    <div
-      className="fixed inset-0 bg-[#141c21]/50 grid place-items-center p-5 z-[100] animate-[fade_.2s]"
-      ref={backdropRef}
-      onMouseDown={(e) => {
-        if (e.target === backdropRef.current) onClose();
-      }}
-    >
+    <ModalPortal onClose={onClose} backdropRef={backdropRef} zClass="z-[100]">
       <div
-        className={`bg-white rounded-[14px] shadow-[var(--shadow-1)] ${wide ? 'w-[min(780px,100%)]' : 'w-[min(540px,100%)]'} max-h-[calc(100vh-40px)] flex flex-col animate-[pop_.22s]`}
+        className={`my-auto mx-auto bg-white rounded-[14px] shadow-[var(--shadow-1)] ${wide ? 'w-full max-w-[780px]' : 'w-full max-w-[540px]'} max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden animate-[pop_.22s]`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
       >
-        <div className="flex justify-between items-center px-6 pt-5 pb-2">
-          <h2 id="modal-title" className="text-[18px] font-extrabold">
+        <div className="flex justify-between items-center gap-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-2 shrink-0">
+          <h2 id="modal-title" className="text-[16px] sm:text-[18px] font-extrabold min-w-0 break-words">
             {title}
           </h2>
           <button
             type="button"
-            className={btnClass('ghost', { icon: true })}
+            className={`${btnClass('ghost', { icon: true })} shrink-0`}
             data-close
             onClick={onClose}
             aria-label="Close dialog"
@@ -159,13 +154,13 @@ export default function Modal({
           </button>
         </div>
         {isForm ? (
-          <form noValidate onSubmit={handleFormSubmit} className="flex flex-col min-h-0">
+          <form noValidate onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0">
             {content}
           </form>
         ) : (
           content
         )}
       </div>
-    </div>
+    </ModalPortal>
   );
 }

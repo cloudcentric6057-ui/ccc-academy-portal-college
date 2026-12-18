@@ -373,8 +373,17 @@ export default function LoginPage({ initialMode = 'student' }) {
       </section>
 
       {/* Right Section – Login Form */}
-      <section className="bg-white flex flex-col justify-center items-center px-5 py-6 sm:px-8 lg:h-full lg:py-5 lg:overflow-y-auto">
+      <section className="bg-white flex flex-col justify-center items-center px-4 py-6 sm:px-8 lg:h-full lg:py-5 lg:overflow-y-auto">
         <div className="w-full max-w-[490px]">
+          <div className="lg:hidden mb-5 flex items-center">
+            <img
+              className="block h-[34px] w-auto object-contain"
+              src="/assets/cloudcentric-academy-logo.png"
+              alt="CloudCentric Academy"
+              width="195"
+              height="34"
+            />
+          </div>
           <h2 className="text-[24px] sm:text-[28px] leading-[1.25] font-extrabold tracking-[-0.02em] text-[#1B2124]">
             Welcome back
           </h2>
@@ -396,7 +405,7 @@ export default function LoginPage({ initialMode = 'student' }) {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  className={`border-0 py-2 px-2 rounded-[9px] font-bold text-[12.5px] sm:text-[14px] leading-[1.4] flex flex-col items-center justify-center gap-0.5 transition-all ${
+                  className={`border-0 py-2 px-1.5 sm:px-2 rounded-[9px] font-bold text-[11.5px] sm:text-[14px] leading-[1.35] flex flex-col items-center justify-center gap-0.5 transition-all ${
                     isActive
                       ? 'bg-white text-[#1A6FE0] shadow-[0_2.3px_9.3px_rgba(0,0,0,0.1)]'
                       : 'bg-transparent text-[#4D595E] hover:text-[#1B2124]'

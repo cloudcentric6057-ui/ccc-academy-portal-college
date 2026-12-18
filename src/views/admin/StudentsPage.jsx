@@ -256,7 +256,7 @@ export default function StudentsPage() {
   };
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Page Header & Action Buttons */}
       <StudentsHeader
         subtitle="All students across partner colleges — managed through Salesforce"
@@ -304,7 +304,7 @@ export default function StudentsPage() {
       </div>
 
       {/* Main White Table Card */}
-      <div className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
+      <div className="bg-white min-w-0 rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
         <StudentFilters
           search={filters.search}
           salesforceCertified={filters.salesforceCertified}

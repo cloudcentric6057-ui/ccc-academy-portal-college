@@ -198,7 +198,7 @@ export default function TrainerDashboardPage() {
         actions={
           <input
             type="search"
-            className={`${INPUT_CLS} !w-64 !min-h-[34px] !py-1.5 text-[13px]`}
+            className={`${INPUT_CLS} !w-full sm:!w-64 !min-h-[34px] !py-1.5 text-[13px]`}
             placeholder="Search students..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}

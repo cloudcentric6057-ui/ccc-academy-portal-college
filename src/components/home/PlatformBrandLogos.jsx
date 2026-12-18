@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export function PlatformLogoMark({
   brand,
@@ -6,6 +6,8 @@ export function PlatformLogoMark({
   iconOnlySalesforce = false,
   iconOnly = false,
 }) {
+  const uid = useId().replace(/:/g, '');
+  const agentforceGradId = `agentforceGrad-${uid}`;
   const heightCls = compact ? 'h-6' : 'h-7';
   const showSalesforceText = !iconOnlySalesforce && !iconOnly;
   const showSalesforceCloudWordmark = iconOnlySalesforce || iconOnly;
@@ -46,12 +48,12 @@ export function PlatformLogoMark({
         <span className={`inline-flex items-center gap-1.5 ${heightCls}`} aria-label="Agentforce">
           <svg viewBox="0 0 28 28" className="h-full w-auto" aria-hidden="true">
             <defs>
-              <linearGradient id="agentforceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <linearGradient id={agentforceGradId} x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="#0176D3" />
                 <stop offset="100%" stopColor="#7C3AED" />
               </linearGradient>
             </defs>
-            <rect x="2" y="2" width="24" height="24" rx="7" fill="url(#agentforceGrad)" />
+            <rect x="2" y="2" width="24" height="24" rx="7" fill={`url(#${agentforceGradId})`} />
             <path
               d="M14 6.5 15.8 11.7 21 13.5 15.8 15.3 14 20.5 12.2 15.3 7 13.5 12.2 11.7Z"
               fill="#FFFFFF"

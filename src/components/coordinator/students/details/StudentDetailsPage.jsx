@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
 import { VerificationBadge } from '../../../common/Badge.jsx';
+import ModalPortal from '../../../common/ModalPortal.jsx';
 import { useStudentDetails } from '../../../../hooks/useStudentDetails.js';
 import { useToast } from '../../../../context/ToastContext.jsx';
 import StudentProfileHeader from './StudentProfileHeader.jsx';
@@ -94,14 +95,14 @@ function MetadataDetailModal({ open, category, detail, loading, onClose }) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="metadata-detail-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[780px] max-h-[85vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between">
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="metadata-detail-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[780px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div>
             <h2 id="metadata-detail-title" className="text-[16px] font-bold text-[#1B2124]">
               {category.name} ({detail?.count ?? category.count ?? filteredRows.length})
@@ -118,9 +119,9 @@ function MetadataDetailModal({ open, category, detail, loading, onClose }) {
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto flex-1 space-y-3">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
           {!loading && rawRows.length > 0 ? (
-            <div className="relative max-w-[300px]">
+            <div className="relative w-full sm:max-w-[300px]">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5]" />
               <input
                 type="search"
@@ -178,7 +179,7 @@ function MetadataDetailModal({ open, category, detail, loading, onClose }) {
           )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-[#EEF3F6] flex items-center justify-between gap-3 flex-wrap">
+        <div className="px-4 sm:px-6 py-3.5 border-t border-[#EEF3F6] flex items-center justify-between gap-3 flex-wrap shrink-0">
           <div className="text-[12px] text-[#5C6B73]">
             {filteredRows.length > 0
               ? `Showing ${startIdx + 1}–${Math.min(startIdx + pageSize, filteredRows.length)} of ${filteredRows.length}`
@@ -220,7 +221,7 @@ function MetadataDetailModal({ open, category, detail, loading, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }
 
@@ -339,7 +340,7 @@ export default function StudentDetailsPage({
         <p className="text-[13px] text-[#5C6B73] mt-1">
           {error || 'This student does not exist or belongs to another college.'}
         </p>
-        <div className="mt-5 flex items-center justify-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={handleBack}

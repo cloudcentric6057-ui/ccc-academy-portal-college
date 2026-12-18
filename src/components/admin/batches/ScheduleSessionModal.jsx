@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Loader2, SquarePen, X } from 'lucide-react';
 import SearchableSelect from '../../common/SearchableSelect.jsx';
+import ModalPortal from '../../common/ModalPortal.jsx';
 import { adminSessionsService } from '../../../services/adminSessionsService.js';
 
 function to24hFallback(timeRange, part) {
@@ -285,14 +286,14 @@ export default function ScheduleSessionModal({
     'w-full h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15';
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="schedule-session-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between">
+    <ModalPortal onClose={onClose} closeOnBackdrop={!saving} closeOnEscape={!saving}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="schedule-session-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-[10px] bg-[#EBF4FF] text-[#1E88E5] flex items-center justify-center">
               {isEdit ? <SquarePen size={18} /> : <CalendarPlus size={18} />}
@@ -318,7 +319,8 @@ export default function ScheduleSessionModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="p-6 overflow-y-auto space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -520,8 +522,9 @@ export default function ScheduleSessionModal({
               />
             </div>
           </div>
+          </div>
 
-          <div className="pt-3 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#EEF3F6] bg-white flex flex-wrap items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -541,6 +544,6 @@ export default function ScheduleSessionModal({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

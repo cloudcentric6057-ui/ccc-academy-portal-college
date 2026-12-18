@@ -9,7 +9,7 @@ export default function PaginationBar({ page = 1, pages = 1, total = 0, limit = 
 
   if (!total || safePages <= 1) {
     return total ? (
-      <div className="flex justify-between items-center gap-3 px-[22px] pt-3 pb-4 text-[#4d595e] text-[13px]">
+      <div className="flex justify-between items-center gap-3 px-4 sm:px-[22px] pt-3 pb-4 text-[#4d595e] text-[13px]">
         <span>Showing {total} record{total === 1 ? '' : 's'}</span>
       </div>
     ) : null;
@@ -25,11 +25,11 @@ export default function PaginationBar({ page = 1, pages = 1, total = 0, limit = 
   }
 
   return (
-    <div className="flex justify-between items-center gap-3 px-[22px] pt-3 pb-4 text-[#4d595e] text-[13px] flex-wrap">
+    <div className="flex justify-between items-center gap-3 px-4 sm:px-[22px] pt-3 pb-4 text-[#4d595e] text-[13px] flex-wrap">
       <span>
         Showing {from}–{to} of {total}
       </span>
-      <div className="flex gap-1">
+      <div className="flex gap-1 flex-wrap">
         <button
           type="button"
           className="min-w-[34px] h-[34px] rounded-[8px] border border-transparent bg-transparent font-bold text-[#4d595e] inline-grid place-items-center hover:enabled:bg-[#ebf2f5] disabled:opacity-40 disabled:cursor-default"

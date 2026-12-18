@@ -148,7 +148,7 @@ export default function AdminSandboxMonitoringPage() {
         <div className="p-4 space-y-3 border-b border-[#edf2f5]">
           <div className="flex gap-2.5 flex-wrap items-center">
             <form
-              className="flex gap-2 flex-1 min-w-[260px]"
+              className="flex gap-2 w-full sm:flex-1 sm:min-w-[240px]"
               onSubmit={(e) => {
                 e.preventDefault();
                 setPage(1);
@@ -157,7 +157,7 @@ export default function AdminSandboxMonitoringPage() {
             >
               <input
                 type="search"
-                className={`${INPUT_CLS} !min-h-[36px] !py-1.5`}
+                className={`${INPUT_CLS} !min-h-[36px] !py-1.5 min-w-0`}
                 placeholder="Search student ID, name, email, SF username, Org ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -167,7 +167,7 @@ export default function AdminSandboxMonitoringPage() {
               </button>
             </form>
             <SearchableSelect
-              className={`${SELECT_CLS} !w-44 !min-h-[36px] !py-1.5 text-[12.5px]`}
+              className={`${SELECT_CLS} !w-full sm:!w-44 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortBy}
               searchPlaceholder="Search sort..."
               onChange={(e) => {
@@ -184,7 +184,7 @@ export default function AdminSandboxMonitoringPage() {
               <option value="lastSyncedAt">Sort: Last Synced</option>
             </SearchableSelect>
             <SearchableSelect
-              className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`}
+              className={`${SELECT_CLS} !w-full sm:!w-24 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortDir}
               onChange={(e) => {
                 setSortDir(e.target.value);

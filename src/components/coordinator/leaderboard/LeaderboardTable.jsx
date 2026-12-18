@@ -102,7 +102,7 @@ export default function LeaderboardTable({
     <div className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
       {/* Toolbar */}
       <div className="p-4 border-b border-[#EEF3F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-[270px]">
+        <div className="relative w-full sm:flex-1 sm:max-w-[270px]">
           <Search
             size={15}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
@@ -259,7 +259,7 @@ export default function LeaderboardTable({
           Showing {startIndex}–{endIndex} of {total}
         </div>
 
-        <nav aria-label="Leaderboard pagination" className="flex items-center gap-1">
+        <nav aria-label="Leaderboard pagination" className="flex items-center gap-1 flex-wrap justify-center">
           <button
             type="button"
             onClick={() => onPageChange?.(page - 1)}

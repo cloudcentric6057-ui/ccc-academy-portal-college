@@ -12,6 +12,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import ModalPortal from '../../common/ModalPortal.jsx';
 import { coordinatorStudentService } from '../../../services/coordinatorStudentService.js';
 
 export default function StudentDetailsModal({
@@ -68,15 +69,15 @@ export default function StudentDetailsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="student-details-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[700px] max-h-[90vh] flex flex-col overflow-hidden">
+    <ModalPortal onClose={onClose} closeOnBackdrop={!deleting} closeOnEscape={!deleting}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="student-details-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[700px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-full bg-[#1E88E5] text-white text-[14px] font-bold flex items-center justify-center shrink-0">
               {summary.initials || 'ST'}
@@ -109,7 +110,7 @@ export default function StudentDetailsModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -249,8 +250,8 @@ export default function StudentDetailsModal({
                     No Sandbox login activity recorded yet.
                   </p>
                 ) : (
-                  <div className="border border-[#E7EEF2] rounded-[12px] overflow-hidden max-h-[160px] overflow-y-auto">
-                    <table className="w-full text-left border-collapse text-[12px]">
+                  <div className="border border-[#E7EEF2] rounded-[12px] overflow-x-auto max-h-[160px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-[12px] min-w-[420px]">
                       <thead className="bg-[#F8FAFC] border-b border-[#E7EEF2]">
                         <tr>
                           <th className="py-2 px-3 font-semibold text-[#5C6B73]">Timestamp</th>
@@ -284,7 +285,7 @@ export default function StudentDetailsModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           {onDelete ? (
             <button
               type="button"
@@ -323,6 +324,6 @@ export default function StudentDetailsModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

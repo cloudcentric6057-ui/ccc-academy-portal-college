@@ -66,7 +66,7 @@ export default function ProgrammeProgress({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mt-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 mt-4">
         <div className="bg-[#EEF4F7] rounded-[12px] px-4 py-3">
           <div className="text-[18px] font-extrabold text-[#1B2124] tabular-nums leading-tight">
             {sessionsDone}

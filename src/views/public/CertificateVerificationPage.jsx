@@ -35,7 +35,7 @@ export default function CertificateVerificationPage() {
   return (
     <div className="min-h-screen bg-[#F4F8FA] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-xl bg-white rounded-[18px] border border-[#E8EEF1] shadow-[var(--shadow-card)] p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#EDF2F5]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EDF2F5]">
           <div className="flex items-center gap-2.5">
             <img
               src="/assets/cloudcentric-academy-logo.png"
@@ -93,11 +93,11 @@ export default function CertificateVerificationPage() {
 
             {result?.studentName ? (
               <dl className="divide-y divide-[#EDF2F5] text-[13.5px]">
-                <div className="py-2.5 flex justify-between gap-4">
+                <div className="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4">
                   <dt className="text-[#687780] font-medium">Certificate ID</dt>
-                  <dd className="font-mono font-bold text-[#1B2124] m-0">{result.certificateId}</dd>
+                  <dd className="font-mono font-bold text-[#1B2124] m-0 break-all">{result.certificateId}</dd>
                 </div>
-                <div className="py-2.5 flex justify-between gap-4">
+                <div className="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4">
                   <dt className="text-[#687780] font-medium">Student Name</dt>
                   <dd className="font-bold text-[#1B2124] m-0">{result.studentName}</dd>
                 </div>

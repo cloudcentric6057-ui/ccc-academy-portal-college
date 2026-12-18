@@ -186,10 +186,10 @@ export default function MetadataExplorerPage() {
         flush
       >
         <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-[#edf2f5]">
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap w-full">
             <input
               type="search"
-              className={`${INPUT_CLS} !w-72 !min-h-[36px] !py-1.5`}
+              className={`${INPUT_CLS} !w-full sm:!w-72 !min-h-[36px] !py-1.5`}
               placeholder={`Search ${currentTabMeta.label}...`}
               value={search}
               onChange={(e) => {
@@ -198,7 +198,7 @@ export default function MetadataExplorerPage() {
               }}
             />
             <SearchableSelect
-              className={`${SELECT_CLS} !w-36 !min-h-[36px] !py-1.5 text-[12.5px]`}
+              className={`${SELECT_CLS} !w-full sm:!w-36 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -211,7 +211,7 @@ export default function MetadataExplorerPage() {
             </SearchableSelect>
             {supportsObjectFilter && (
               <form
-                className="flex gap-1.5 items-center flex-wrap"
+                className="flex gap-1.5 items-center flex-wrap w-full sm:w-auto"
                 onSubmit={(e) => {
                   e.preventDefault();
                   setPage(1);
@@ -219,7 +219,7 @@ export default function MetadataExplorerPage() {
                 }}
               >
                 <input
-                  className={`${INPUT_CLS} !w-44 !min-h-[36px] !py-1.5`}
+                  className={`${INPUT_CLS} !w-full sm:!w-44 !min-h-[36px] !py-1.5`}
                   placeholder="Object e.g. Student__c"
                   value={objectFilterInput}
                   onChange={(e) => setObjectFilterInput(e.target.value)}
@@ -244,7 +244,7 @@ export default function MetadataExplorerPage() {
               </form>
             )}
             <SearchableSelect
-              className={`${SELECT_CLS} !w-40 !min-h-[36px] !py-1.5 text-[12.5px]`}
+              className={`${SELECT_CLS} !w-full sm:!w-40 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={sortCol}
               searchPlaceholder="Search column..."
               onChange={(e) => setSortCol(e.target.value)}
@@ -257,7 +257,7 @@ export default function MetadataExplorerPage() {
               ))}
             </SearchableSelect>
             {sortCol && (
-              <SearchableSelect className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+              <SearchableSelect className={`${SELECT_CLS} !w-full sm:!w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
                 <option value="ASC">ASC</option>
                 <option value="DESC">DESC</option>
               </SearchableSelect>

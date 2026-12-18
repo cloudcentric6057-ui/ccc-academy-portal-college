@@ -88,7 +88,7 @@ export default function ContactSection({
               </div>
             </div>
 
-            <div className="mt-8 pt-5 border-t border-white/13 grid grid-cols-2 gap-4">
+            <div className="mt-8 pt-5 border-t border-white/13 grid grid-cols-1 min-[360px]:grid-cols-2 gap-4">
               {CONTACT_INFO.highlights.map((hl) => (
                 <div key={hl.label}>
                   <div className="text-[18px] font-extrabold text-[#ffb570] leading-tight">

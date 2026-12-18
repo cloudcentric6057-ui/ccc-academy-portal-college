@@ -222,7 +222,7 @@ export default function InquiriesPage() {
       />
 
       <Card flush>
-        <div className="px-[22px] pt-4 pb-3 border-b border-[#edf2f5] flex items-center justify-between gap-3 flex-wrap">
+        <div className="px-4 sm:px-[22px] pt-4 pb-3 border-b border-[#edf2f5] flex items-center justify-between gap-3 flex-wrap">
           <Tabs
             tabs={[
               { id: 'list', label: `Inquiries (${data.total || 0})` },
@@ -235,9 +235,9 @@ export default function InquiriesPage() {
 
         {activeTab === 'list' ? (
           <>
-            <div className="px-[22px] pt-4 pb-3 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex gap-2.5 flex-wrap items-center">
-                <div className="relative w-[240px]">
+            <div className="px-4 sm:px-[22px] pt-4 pb-3 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex gap-2.5 flex-wrap items-center w-full lg:w-auto">
+                <div className="relative w-full sm:w-[240px]">
                   <Icon
                     name="search"
                     size={16}
@@ -258,7 +258,7 @@ export default function InquiriesPage() {
                 <input
                   type="text"
                   aria-label="Filter by IP address"
-                  className={`${INPUT_CLS} !w-[165px] font-mono text-[12.5px]`}
+                  className={`${INPUT_CLS} w-full sm:!w-[165px] font-mono text-[12.5px]`}
                   placeholder="Filter IP address…"
                   value={ipFilter}
                   onChange={(e) => {
@@ -270,7 +270,7 @@ export default function InquiriesPage() {
                 <input
                   type="date"
                   aria-label="Submitted from date"
-                  className={`${INPUT_CLS} !w-auto text-[12.5px]`}
+                  className={`${INPUT_CLS} w-full sm:!w-auto text-[12.5px]`}
                   value={dateFrom}
                   onChange={(e) => {
                     setDateFrom(e.target.value);
@@ -281,7 +281,7 @@ export default function InquiriesPage() {
                 <input
                   type="date"
                   aria-label="Submitted to date"
-                  className={`${INPUT_CLS} !w-auto text-[12.5px]`}
+                  className={`${INPUT_CLS} w-full sm:!w-auto text-[12.5px]`}
                   value={dateTo}
                   onChange={(e) => {
                     setDateTo(e.target.value);
@@ -289,7 +289,7 @@ export default function InquiriesPage() {
                   }}
                 />
 
-                <div className="min-w-[195px]">
+                <div className="w-full sm:w-auto sm:min-w-[195px]">
                   <SearchableSelect
                     aria-label="Filter by Inquiry Type"
                     className={SELECT_CLS}
@@ -303,7 +303,7 @@ export default function InquiriesPage() {
                   />
                 </div>
 
-                <div className="min-w-[195px]">
+                <div className="w-full sm:w-auto sm:min-w-[195px]">
                   <SearchableSelect
                     aria-label="Filter by Track of Interest"
                     className={SELECT_CLS}
@@ -317,7 +317,7 @@ export default function InquiriesPage() {
                   />
                 </div>
 
-                <div className="min-w-[155px]">
+                <div className="w-full sm:w-auto sm:min-w-[155px]">
                   <SearchableSelect
                     aria-label="Filter by Submission Status"
                     className={SELECT_CLS}

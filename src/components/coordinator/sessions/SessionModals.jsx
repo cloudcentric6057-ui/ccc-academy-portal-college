@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Loader2, SquarePen, Users, X } from 'lucide-react';
+import ModalPortal from '../../common/ModalPortal.jsx';
 import { coordinatorSessionsService } from '../../../services/coordinatorSessionsService.js';
 
 export function SessionDetailModal({ open, session, onClose, onEdit }) {
@@ -37,14 +38,14 @@ export function SessionDetailModal({ open, session, onClose, onEdit }) {
   const roster = detail?.roster || [];
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="session-detail-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3">
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-detail-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[10px] bg-[#EBF4FF] text-[#1E88E5] flex items-center justify-center shrink-0">
               <Calendar size={18} />
@@ -69,7 +70,7 @@ export function SessionDetailModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -117,8 +118,8 @@ export function SessionDetailModal({ open, session, onClose, onEdit }) {
                 No students enrolled in this batch yet.
               </div>
             ) : (
-              <div className="border border-[#E7EEF2] rounded-[12px] overflow-hidden max-h-[260px] overflow-y-auto">
-                <table className="w-full text-left border-collapse text-[12px]">
+              <div className="border border-[#E7EEF2] rounded-[12px] overflow-x-auto max-h-[260px] overflow-y-auto">
+                <table className="w-full text-left border-collapse text-[12px] min-w-[440px]">
                   <thead className="bg-[#F8FAFC] border-b border-[#E7EEF2] sticky top-0">
                     <tr>
                       <th className="py-2 px-3 font-semibold text-[#5C6B73]">Reg No</th>
@@ -158,7 +159,7 @@ export function SessionDetailModal({ open, session, onClose, onEdit }) {
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+        <div className="px-4 sm:px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           {onEdit ? (
             <button
               type="button"
@@ -181,7 +182,7 @@ export function SessionDetailModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }
 
@@ -230,14 +231,14 @@ export function EditSessionModal({ open, session, modules = [], onClose, onSaved
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-session-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[520px] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between">
+    <ModalPortal onClose={onClose} closeOnBackdrop={!saving} closeOnEscape={!saving}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-session-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[520px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div>
             <h2 id="edit-session-title" className="text-[16px] font-bold text-[#1B2124]">
               Edit Session #{session.sessionNumber}
@@ -254,7 +255,8 @@ export function EditSessionModal({ open, session, modules = [], onClose, onSaved
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -336,8 +338,9 @@ export function EditSessionModal({ open, session, modules = [], onClose, onSaved
               />
             </div>
           </div>
+          </div>
 
-          <div className="pt-3 border-t border-[#EEF3F6] flex justify-end gap-2.5">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#EEF3F6] bg-white flex flex-wrap justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -357,6 +360,6 @@ export function EditSessionModal({ open, session, modules = [], onClose, onSaved
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

@@ -191,8 +191,8 @@ export default function CoordinatorsPage() {
       />
 
       <Card flush>
-        <div className="flex gap-2.5 flex-wrap items-center px-[22px] pt-4 pb-3">
-          <div className="relative flex-[1_1_220px] max-w-[320px]">
+        <div className="flex gap-2.5 flex-wrap items-center px-4 sm:px-[22px] pt-4 pb-3">
+          <div className="relative w-full sm:flex-[1_1_220px] sm:max-w-[320px]">
             <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4d595e]" />
             <input
               type="search"
@@ -206,7 +206,7 @@ export default function CoordinatorsPage() {
             />
           </div>
           <SearchableSelect
-            className={`${SELECT_CLS} !w-auto min-w-[180px]`}
+            className={`${SELECT_CLS} w-full sm:!w-auto sm:min-w-[180px]`}
             value={collegeId}
             searchPlaceholder="Search college..."
             onChange={(e) => {

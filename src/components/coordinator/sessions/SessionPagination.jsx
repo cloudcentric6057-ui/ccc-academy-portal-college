@@ -52,7 +52,7 @@ export default function SessionPagination({
         ) : null}
       </div>
 
-      <nav aria-label="Sessions table pagination" className="flex items-center gap-1">
+      <nav aria-label="Sessions table pagination" className="flex items-center gap-1 flex-wrap justify-center">
         <button
           type="button"
           onClick={() => onPageChange?.(page - 1)}

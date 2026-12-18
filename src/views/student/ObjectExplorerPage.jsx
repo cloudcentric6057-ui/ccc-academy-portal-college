@@ -249,7 +249,7 @@ export default function ObjectExplorerPage() {
                 onChange={setTypeFilter}
               />
               <form
-                className="flex gap-2"
+                className="flex gap-2 w-full sm:w-auto flex-wrap"
                 onSubmit={(e) => {
                   e.preventDefault();
                   setObjPage(1);
@@ -258,7 +258,7 @@ export default function ObjectExplorerPage() {
               >
                 <input
                   type="search"
-                  className={`${INPUT_CLS} !w-64 !min-h-[36px] !py-1.5`}
+                  className={`${INPUT_CLS} !w-full sm:!w-64 !min-h-[36px] !py-1.5`}
                   placeholder="Search object name or label..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -268,13 +268,13 @@ export default function ObjectExplorerPage() {
                 </button>
               </form>
             </div>
-            <div className="flex gap-2 items-center">
-              <SearchableSelect className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <div className="flex gap-2 items-center flex-wrap w-full sm:w-auto">
+              <SearchableSelect className={`${SELECT_CLS} !w-full sm:!w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                 <option value="label">Sort by Label</option>
                 <option value="name">Sort by API Name</option>
                 <option value="custom">Sort by Type</option>
               </SearchableSelect>
-              <SearchableSelect className={`${SELECT_CLS} !w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+              <SearchableSelect className={`${SELECT_CLS} !w-full sm:!w-auto !min-h-[36px] !py-1.5 text-[12.5px]`} value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
                 <option value="ASC">ASC</option>
                 <option value="DESC">DESC</option>
               </SearchableSelect>
@@ -472,9 +472,9 @@ export default function ObjectExplorerPage() {
                     title={`${describe.label} (${describe.name}) — Object Fields (${filteredFields.length})`}
                     sub="Field metadata, API types, Required/Nullable/Unique/ExternalID flags, relationships, and picklists"
                     actions={
-                      <div className="flex gap-2 flex-wrap">
+                      <div className="flex gap-2 flex-wrap w-full sm:w-auto">
                         <SearchableSelect
-                          className={`${SELECT_CLS} !w-44 !min-h-[34px] !py-1.5 text-[12.5px]`}
+                          className={`${SELECT_CLS} !w-full sm:!w-44 !min-h-[34px] !py-1.5 text-[12.5px]`}
                           value={fieldTypeFilter}
                           searchPlaceholder="Search data type..."
                           onChange={(e) => {
@@ -491,7 +491,7 @@ export default function ObjectExplorerPage() {
                         </SearchableSelect>
                         <input
                           type="search"
-                          className={`${INPUT_CLS} !w-56 !min-h-[34px] !py-1.5 text-[13px]`}
+                          className={`${INPUT_CLS} !w-full sm:!w-56 !min-h-[34px] !py-1.5 text-[13px]`}
                           placeholder="Filter fields..."
                           value={fieldSearch}
                           onChange={(e) => {

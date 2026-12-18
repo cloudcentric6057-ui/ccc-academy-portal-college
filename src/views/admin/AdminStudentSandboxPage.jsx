@@ -311,11 +311,11 @@ export default function AdminStudentSandboxPage() {
             : 'No Sandbox Assigned'
         }
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {studentList.length > 0 && (
               <SearchableSelect
                 aria-label="Switch Student"
-                className={`${SELECT_CLS} !w-56 !min-h-[38px] !py-1.5 text-[12.5px]`}
+                className={`${SELECT_CLS} !w-full sm:!w-56 !min-h-[38px] !py-1.5 text-[12.5px]`}
                 value={studentId}
                 searchPlaceholder="Search student..."
                 onChange={(e) => navigate(`/admin/students/${e.target.value}/salesforce`)}
@@ -490,12 +490,12 @@ export default function AdminStudentSandboxPage() {
                 <Card
                   title={`Object Fields (${filteredFields.length})`}
                   actions={
-                    <div className="flex gap-2">
-                      <SearchableSelect className={`${SELECT_CLS} !w-36 !min-h-[34px] !py-1 text-[12px]`} value={fieldType} searchPlaceholder="Search type..." onChange={(e) => { setFieldType(e.target.value); setFieldPage(1); }}>
+                    <div className="flex gap-2 flex-wrap w-full sm:w-auto">
+                      <SearchableSelect className={`${SELECT_CLS} !w-full sm:!w-36 !min-h-[34px] !py-1 text-[12px]`} value={fieldType} searchPlaceholder="Search type..." onChange={(e) => { setFieldType(e.target.value); setFieldPage(1); }}>
                         <option value="">All Types</option>
                         {uniqueFieldTypes.map((t) => <option key={t} value={t}>{t}</option>)}
                       </SearchableSelect>
-                      <input type="search" className={`${INPUT_CLS} !w-44 !min-h-[34px] !py-1 text-[12px]`} placeholder="Filter fields..." value={fieldSearch} onChange={(e) => { setFieldSearch(e.target.value); setFieldPage(1); }} />
+                      <input type="search" className={`${INPUT_CLS} !w-full sm:!w-44 !min-h-[34px] !py-1 text-[12px]`} placeholder="Filter fields..." value={fieldSearch} onChange={(e) => { setFieldSearch(e.target.value); setFieldPage(1); }} />
                     </div>
                   }
                   flush
@@ -565,7 +565,7 @@ export default function AdminStudentSandboxPage() {
         >
           <div className="p-4 flex gap-2.5 flex-wrap items-center border-b border-[#edf2f5]">
             <SearchableSelect
-              className={`${SELECT_CLS} !w-56 !min-h-[36px] !py-1.5 text-[12.5px]`}
+              className={`${SELECT_CLS} !w-full sm:!w-56 !min-h-[36px] !py-1.5 text-[12.5px]`}
               value={recObj}
               searchPlaceholder="Search object..."
               onChange={(e) => {
@@ -580,26 +580,26 @@ export default function AdminStudentSandboxPage() {
             </SearchableSelect>
             <input
               type="search"
-              className={`${INPUT_CLS} !w-56 !min-h-[36px] !py-1.5`}
+              className={`${INPUT_CLS} !w-full sm:!w-56 !min-h-[36px] !py-1.5`}
               placeholder="Search records..."
               value={recSearch}
               onChange={(e) => setRecSearch(e.target.value)}
             />
             {recordsData?.columns?.length > 0 && (
               <>
-                <SearchableSelect className={`${SELECT_CLS} !w-40 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recFilterField} searchPlaceholder="Search field..." onChange={(e) => setRecFilterField(e.target.value)}>
+                <SearchableSelect className={`${SELECT_CLS} !w-full sm:!w-40 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recFilterField} searchPlaceholder="Search field..." onChange={(e) => setRecFilterField(e.target.value)}>
                   <option value="">Filter Field...</option>
                   {recordsData.columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </SearchableSelect>
                 <input
-                  className={`${INPUT_CLS} !w-36 !min-h-[36px] !py-1.5`}
+                  className={`${INPUT_CLS} !w-full sm:!w-36 !min-h-[36px] !py-1.5`}
                   placeholder="Equals value..."
                   value={recFilterValue}
                   onChange={(e) => setRecFilterValue(e.target.value)}
                 />
               </>
             )}
-            <select className={`${SELECT_CLS} !w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recSortDir} onChange={(e) => setRecSortDir(e.target.value)}>
+            <select className={`${SELECT_CLS} !w-full sm:!w-24 !min-h-[36px] !py-1.5 text-[12.5px]`} value={recSortDir} onChange={(e) => setRecSortDir(e.target.value)}>
               <option value="DESC">Newest</option>
               <option value="ASC">Oldest</option>
             </select>
@@ -672,19 +672,19 @@ export default function AdminStudentSandboxPage() {
           <div className="p-4 flex gap-2.5 flex-wrap items-center border-b border-[#edf2f5]">
             <input
               type="search"
-              className={`${INPUT_CLS} !w-72 !min-h-[36px] !py-1.5`}
+              className={`${INPUT_CLS} !w-full sm:!w-72 !min-h-[36px] !py-1.5`}
               placeholder={`Search ${activeMetaDef.label}...`}
               value={metaSearch}
               onChange={(e) => { setMetaSearch(e.target.value); setMetaPage(1); }}
             />
-            <select className={`${SELECT_CLS} !w-36 !min-h-[36px] !py-1.5 text-[12.5px]`} value={metaStatus} onChange={(e) => { setMetaStatus(e.target.value); setMetaPage(1); }}>
+            <select className={`${SELECT_CLS} !w-full sm:!w-36 !min-h-[36px] !py-1.5 text-[12.5px]`} value={metaStatus} onChange={(e) => { setMetaStatus(e.target.value); setMetaPage(1); }}>
               <option value="all">All Status</option>
               <option value="active">Active Only</option>
               <option value="inactive">Inactive Only</option>
             </select>
             {section === 'record-types' && (
-              <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); loadMetadata('record-types', false); }}>
-                <input className={`${INPUT_CLS} !w-44 !min-h-[36px] !py-1.5`} placeholder="Object e.g. Student__c" value={metaRtObj} onChange={(e) => setMetaRtObj(e.target.value)} />
+              <form className="flex gap-1.5 flex-wrap w-full sm:w-auto" onSubmit={(e) => { e.preventDefault(); loadMetadata('record-types', false); }}>
+                <input className={`${INPUT_CLS} !w-full sm:!w-44 !min-h-[36px] !py-1.5`} placeholder="Object e.g. Student__c" value={metaRtObj} onChange={(e) => setMetaRtObj(e.target.value)} />
                 <button type="submit" className={btnClass('secondary', { sm: true })}>Filter Object</button>
               </form>
             )}

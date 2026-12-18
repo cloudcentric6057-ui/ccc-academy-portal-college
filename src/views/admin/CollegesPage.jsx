@@ -206,7 +206,7 @@ export default function CollegesPage() {
   }
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Header & Add College Button */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -239,11 +239,11 @@ export default function CollegesPage() {
       <CollegeStatsCards statistics={data?.statistics} />
 
       {/* Main White Table Card */}
-      <div className="bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
+      <div className="w-full min-w-0 bg-white rounded-[16px] border border-[#E7EEF2] shadow-[0_1px_3px_rgba(16,24,40,0.03)] overflow-hidden">
         {/* Search, Status Filter & Export CSV Toolbar */}
         <div className="p-4 border-b border-[#EEF3F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-            <div className="relative flex-1 min-w-[210px] max-w-[280px]">
+            <div className="relative w-full sm:flex-1 sm:min-w-[210px] sm:max-w-[280px]">
               <Search
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
@@ -495,7 +495,7 @@ export default function CollegesPage() {
             Showing {startIndex}–{endIndex} of {total}
           </div>
 
-          <nav aria-label="Colleges pagination" className="flex items-center gap-1">
+          <nav aria-label="Colleges pagination" className="flex items-center gap-1 flex-wrap justify-center">
             <button
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}

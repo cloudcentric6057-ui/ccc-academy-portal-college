@@ -350,7 +350,7 @@ export default function BatchesPage() {
   const pageNumbers = getPageNumbers(pagination.page, pagination.pages);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -411,7 +411,7 @@ export default function BatchesPage() {
         <div className="p-4 border-b border-[#EEF3F6] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
             {/* Search */}
-            <div className="relative flex-1 min-w-[210px] max-w-[290px]">
+            <div className="relative w-full sm:flex-1 sm:min-w-[210px] sm:max-w-[290px]">
               <Search
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
@@ -674,7 +674,7 @@ export default function BatchesPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap justify-center">
             <button
               type="button"
               onClick={() => setPage(Math.max(1, pagination.page - 1))}

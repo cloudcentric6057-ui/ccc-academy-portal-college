@@ -40,7 +40,7 @@ export default function SessionFilters({
     <div className="p-4 border-b border-[#EEF3F6] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
         {/* Search */}
-        <div className="relative flex-1 min-w-[210px] max-w-[270px]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[210px] sm:max-w-[270px]">
           <Search
             size={15}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"
@@ -90,13 +90,13 @@ export default function SessionFilters({
         </div>
 
         {/* Date Filter */}
-        <div className="relative flex items-center">
+        <div className="relative flex items-center w-full sm:w-auto">
           <input
             type="date"
             value={date}
             onChange={(e) => onDateChange?.(e.target.value)}
             aria-label="Filter by session date"
-            className="h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] focus:outline-none focus:border-[#1E88E5]"
+            className="w-full sm:w-auto h-[38px] px-3 rounded-[10px] border border-[#DCE5EB] bg-white text-[13px] text-[#1B2124] focus:outline-none focus:border-[#1E88E5]"
           />
           {date ? (
             <button

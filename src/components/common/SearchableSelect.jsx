@@ -100,7 +100,7 @@ export default function SearchableSelect({
         left,
         top: openUpward ? Math.max(8, rect.top - 4) : rect.bottom + 4,
         transform: openUpward ? 'translateY(-100%)' : undefined,
-        minWidth: rect.width,
+        minWidth: Math.min(rect.width, maxWidth),
         maxWidth,
         zIndex: 250,
       });
@@ -130,6 +130,7 @@ export default function SearchableSelect({
 
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('pointerdown', handleDocMouseDown);
     document.addEventListener('mousedown', handleDocMouseDown);
     document.addEventListener('keydown', handleDocKeyDown, true);
 
@@ -137,6 +138,7 @@ export default function SearchableSelect({
       clearTimeout(focusTimer);
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', handleDocMouseDown);
       document.removeEventListener('mousedown', handleDocMouseDown);
       document.removeEventListener('keydown', handleDocKeyDown, true);
     };

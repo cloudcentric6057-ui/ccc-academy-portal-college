@@ -44,7 +44,7 @@ export default function StudentFilters({
     <div className="p-4 border-b border-[#EEF3F6] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
         {/* Search Input */}
-        <div className="relative flex-1 min-w-[220px] max-w-[280px]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-[280px]">
           <Search
             size={15}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C9BA5] pointer-events-none"

@@ -28,8 +28,12 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${splineSansMono.variable}`}>
-      <body className={plusJakartaSans.className}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${plusJakartaSans.variable} ${splineSansMono.variable}`}
+    >
+      <body suppressHydrationWarning className={plusJakartaSans.className}>
         <div id="root" aria-live="polite">
           {children}
         </div>

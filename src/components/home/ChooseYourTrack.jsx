@@ -13,17 +13,18 @@ export default function ChooseYourTrack({ selectedTrack, onSelectTrack }) {
           description={TECHNOLOGY_TRACKS.description}
         />
 
-        <div className="cc-tiles-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {TECHNOLOGY_TRACKS.items.map((track) => {
             const isSelected = Boolean(selectedTrack && selectedTrack === track.trackValue);
             return (
               <button
                 key={track.id}
                 type="button"
+                data-track-card={track.id}
                 data-prefill-track={track.trackValue}
                 onClick={() => onSelectTrack?.(track.trackValue)}
                 aria-pressed={isSelected}
-                className={`cc-track-tile group text-left border transition-all flex flex-col justify-start cursor-pointer ${
+                className={`cc-track-tile group h-full text-left border transition-all flex flex-col justify-start cursor-pointer ${
                   isSelected
                     ? 'bg-white border-[#1a6fe0] ring-2 ring-[#1a6fe0]/20 shadow-[0_14px_36px_rgba(14,24,36,0.08)]'
                     : 'bg-white border-[#dfe8ef] shadow-[0_4px_14px_rgba(14,24,36,0.05)] hover:-translate-y-0.5 hover:border-[#1a6fe0]/50 hover:shadow-[0_14px_36px_rgba(14,24,36,0.08)]'

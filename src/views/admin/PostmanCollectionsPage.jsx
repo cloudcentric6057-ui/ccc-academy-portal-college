@@ -5,6 +5,7 @@ import Icon from '../../components/common/Icon.jsx';
 import FormModal from '../../components/common/FormModal.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SearchableSelect from '../../components/common/SearchableSelect.jsx';
+import ModalPortal from '../../components/common/ModalPortal.jsx';
 import { Badge } from '../../components/common/Badge.jsx';
 import { postmanService, sandboxesService } from '../../services/portal.service.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -209,24 +210,30 @@ export default function PostmanCollectionsPage() {
       ) : null}
 
       {selectedEndpoint ? (
-        <div
-          className="fixed inset-0 bg-[#141c21]/50 grid place-items-center p-5 z-[100]"
-          onClick={() => setSelectedEndpoint(null)}
-        >
+        <ModalPortal onClose={() => setSelectedEndpoint(null)}>
           <div
-            className="bg-white rounded-[14px] shadow-[var(--shadow-1)] w-[min(680px,100%)] max-h-[85vh] overflow-y-auto p-6"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedEndpoint.name}
+            className="my-auto mx-auto bg-white rounded-[14px] shadow-[var(--shadow-1)] w-full max-w-[680px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="text-[18px] font-extrabold">{selectedEndpoint.name}</h3>
-              <button type="button" className={btnClass('ghost', { icon: true })} onClick={() => setSelectedEndpoint(null)}>
+            <div className="flex justify-between items-start gap-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-[#EEF3F6] shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-[16px] sm:text-[18px] font-extrabold min-w-0 break-words">{selectedEndpoint.name}</h3>
+                <p className="text-[12px] text-[#4d595e] mt-0.5">
+                  <b>{selectedEndpoint.method}</b> · {selectedEndpoint.category}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close endpoint dialog"
+                className={`${btnClass('ghost', { icon: true })} shrink-0`}
+                onClick={() => setSelectedEndpoint(null)}
+              >
                 <Icon name="x" />
               </button>
             </div>
-            <p className="text-[12px] text-[#4d595e] mb-3">
-              <b>{selectedEndpoint.method}</b> · {selectedEndpoint.category}
-            </p>
-            <div className="space-y-3 text-[13px]">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-3 text-[13px]">
               <div>
                 <b>Endpoint URL:</b>
                 <pre className="mt-1 p-3 bg-[#f4f8fa] rounded-[8px] font-mono text-[12px] overflow-x-auto">
@@ -255,7 +262,7 @@ export default function PostmanCollectionsPage() {
               ) : null}
             </div>
           </div>
-        </div>
+        </ModalPortal>
       ) : null}
     </>
   );

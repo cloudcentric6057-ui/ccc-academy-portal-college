@@ -45,6 +45,8 @@
   html {
     -webkit-text-size-adjust: 100%;
     font-family: var(--font);
+    overflow-x: clip;
+    max-width: 100%;
   }
   body {
     margin: 0;
@@ -52,6 +54,8 @@
     color: var(--color-text-primary);
     background: var(--color-surface-page);
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+    max-width: 100%;
   }
   h1, h2, h3, h4, p {
     margin: 0;
@@ -173,5 +177,13 @@
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Prevent wide horizontal scroller descendants (e.g. tables) from expanding
+   the mobile browser layout viewport and shifting fixed-position modal overlays. */
+@layer utilities {
+  .overflow-x-auto {
+    contain: layout;
   }
 }

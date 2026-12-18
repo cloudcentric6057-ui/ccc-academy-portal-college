@@ -84,9 +84,9 @@ export default function SandboxAssignmentsPage() {
       />
 
       <Card flush>
-        <div className="flex items-center gap-3 px-[22px] pt-4 pb-3">
+        <div className="flex items-center gap-3 px-4 sm:px-[22px] pt-4 pb-3 flex-wrap">
           <select
-            className={`${SELECT_CLS} !w-auto min-w-[200px]`}
+            className={`${SELECT_CLS} w-full sm:!w-auto sm:min-w-[200px]`}
             value={activeOnly}
             onChange={(e) => setActiveOnly(e.target.value)}
           >

@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, UserPlus, X } from 'lucide-react';
 import SearchableSelect from '../../common/SearchableSelect.jsx';
+import ModalPortal from '../../common/ModalPortal.jsx';
 import { coordinatorStudentService } from '../../../services/coordinatorStudentService.js';
+
+const EMPTY_LIST = [];
 
 export default function AddStudentModal({
   open,
@@ -13,10 +16,10 @@ export default function AddStudentModal({
   onSaved,
 }) {
   const isEdit = Boolean(student?.id);
-  const batches = options?.batches || [];
-  const courses = options?.courses || [];
-  const trainers = options?.trainers || [];
-  const sandboxes = options?.sandboxes || [];
+  const batches = options?.batches || EMPTY_LIST;
+  const courses = options?.courses || EMPTY_LIST;
+  const trainers = options?.trainers || EMPTY_LIST;
+  const sandboxes = options?.sandboxes || EMPTY_LIST;
 
   const [form, setForm] = useState({
     studentId: '',
@@ -167,14 +170,14 @@ export default function AddStudentModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-student-modal-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between">
+    <ModalPortal onClose={onClose} closeOnBackdrop={!submitting} closeOnEscape={!submitting}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-student-modal-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-[10px] bg-[#EBF4FF] text-[#1A6FE0] flex items-center justify-center">
               <UserPlus size={18} />
@@ -201,7 +204,8 @@ export default function AddStudentModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -394,8 +398,9 @@ export default function AddStudentModal({
               ) : null}
             </div>
           </div>
+          </div>
 
-          <div className="pt-4 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#EEF3F6] bg-white flex flex-wrap items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -415,6 +420,6 @@ export default function AddStudentModal({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

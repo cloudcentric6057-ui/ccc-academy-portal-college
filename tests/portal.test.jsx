@@ -64,6 +64,12 @@ import { salesforceService, dashboardService } from '../src/services/portal.serv
 import { Legend } from '../src/components/charts/Legend.jsx';
 import DonutChart from '../src/components/charts/DonutChart.jsx';
 import HorizontalBars from '../src/components/charts/HorizontalBars.jsx';
+import Header from '../src/components/layout/Header.jsx';
+import Topbar from '../src/layouts/Topbar.jsx';
+import ModalPortal from '../src/components/common/ModalPortal.jsx';
+import AddStudentModal from '../src/components/coordinator/students/AddStudentModal.jsx';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const mockAuthState = {
   user: null,
@@ -2897,6 +2903,20 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     expect(container.textContent).toContain('Two ways to partner & learn');
     expect(container.textContent).toContain('Multi-Platform Depth');
     expect(container.textContent).toContain('Enterprise platforms. One career launchpad.');
+    const platformCards = Array.from(container.querySelectorAll('#platforms [data-platform-card]'));
+    expect(platformCards).toHaveLength(6);
+    expect(platformCards.map((c) => c.getAttribute('data-platform-card'))).toEqual([
+      'salesforce',
+      'agentforce-ai',
+      'servicenow',
+      'mulesoft',
+      'sap',
+      'tableau',
+    ]);
+    platformCards.forEach((card) => {
+      expect(card.querySelector('h3')).not.toBeNull();
+      expect(card.querySelectorAll('li')).toHaveLength(4);
+    });
     expect(container.textContent).toContain('Career Pathways');
     expect(container.textContent).toContain('Choose your track');
     expect(container.textContent).toContain('Salesforce Admin & CRM');
@@ -2957,7 +2977,26 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
     });
     expect(container.textContent).toContain('No prior coding background is required');
 
-    // Clicking a Track tile pre-selects Preferred Technology Track in InquiryForm
+    // Choose Your Track displays 6 separate specialization cards including dedicated SAP Integration
+    const trackCards = Array.from(container.querySelectorAll('#tracks [data-track-card]'));
+    expect(trackCards).toHaveLength(6);
+    expect(trackCards.map((c) => c.getAttribute('data-track-card'))).toEqual([
+      'track-salesforce',
+      'track-agentforce',
+      'track-data-tableau',
+      'track-mulesoft',
+      'track-sap',
+      'track-servicenow',
+    ]);
+
+    // Clicking the SAP Integration card pre-selects SAP Integration in InquiryForm
+    const sapTrackTile = container.querySelector('button[data-prefill-track="SAP Integration"]');
+    await act(async () => {
+      sapTrackTile.click();
+    });
+    expect(container.querySelector('input[name="preferredTrack"]').value).toBe('SAP Integration');
+
+    // Clicking another Track tile updates Preferred Technology Track in InquiryForm
     const aiTrackTile = container.querySelector('button[data-prefill-track="Agentforce / AI Engineering"]');
     await act(async () => {
       aiTrackTile.click();
@@ -4561,6 +4600,14 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       expect(container.textContent).toContain('Contact Number');
       expect(container.textContent).toContain('College Status');
 
+      // Verify Add College modal separates scrollable form body from pinned footer buttons
+      const dialog = container.querySelector('[role="dialog"]');
+      const scrollBody = dialog?.querySelector('form > div.overflow-y-auto');
+      const submitBtn = dialog?.querySelector('button[type="submit"]');
+      expect(scrollBody).not.toBeNull();
+      expect(submitBtn).not.toBeNull();
+      expect(scrollBody.contains(submitBtn)).toBe(false);
+
       const closeModalBtn = container.querySelector('button[aria-label="Close modal"]');
       await act(async () => {
         closeModalBtn.click();
@@ -4760,6 +4807,245 @@ describe('Frontend Portal Routing, Auth Flows & Dynamic College Filtering', () =
       });
       container.remove();
       errSpy.mockRestore();
+    }
+  });
+
+  it('renders responsive Header hamburger menu with ARIA attributes, auto-close on navigation, Escape, and outside pointerdown', async () => {
+    const onNavigateSection = vi.fn();
+    const onApplyNow = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={['/']}>
+            <Header
+              scrolled
+              activeSection="programmes"
+              onNavigateSection={onNavigateSection}
+              onApplyNow={onApplyNow}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      const toggleBtn = container.querySelector('button[aria-controls="mobile-navigation-drawer"]');
+      const drawer = container.querySelector('#mobile-navigation-drawer');
+      expect(toggleBtn).not.toBeNull();
+      expect(drawer).not.toBeNull();
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(drawer.getAttribute('aria-hidden')).toBe('true');
+
+      const closedNavLink = drawer.querySelector('nav[aria-label="Mobile navigation"] a[href="#platforms"]');
+      expect(closedNavLink.getAttribute('tabindex')).toBe('-1');
+
+      // Open mobile drawer
+      await act(async () => {
+        toggleBtn.click();
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(drawer.getAttribute('aria-hidden')).toBe('false');
+      expect(closedNavLink.getAttribute('tabindex')).toBeNull();
+
+      // Clicking a mobile nav link navigates and closes the mobile menu automatically
+      await act(async () => {
+        closedNavLink.click();
+      });
+      expect(onNavigateSection).toHaveBeenCalledWith('#platforms');
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(drawer.getAttribute('aria-hidden')).toBe('true');
+
+      // Re-open and test Escape closes drawer
+      await act(async () => {
+        toggleBtn.click();
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+
+      // Re-open and test outside pointerdown (touch/mouse) closes drawer
+      await act(async () => {
+        toggleBtn.click();
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => {
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('Topbar dropdowns support touch pointerdown, mutual exclusion, Escape, and ARIA controls', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.roleCode = 'STUDENT';
+    mockAuthState.user = { id: 'stu-topbar-1', fullName: 'Aarav Sharma' };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={['/student/dashboard']}>
+            <Topbar title="Dashboard" onToggleNav={vi.fn()} />
+          </MemoryRouter>,
+        );
+      });
+
+      const notifBtn = container.querySelector('button[aria-controls="topbar-notifications-popover"]');
+      const userBtn = container.querySelector('button[aria-controls="topbar-user-menu"]');
+      const notifMenu = container.querySelector('#topbar-notifications-popover');
+      const userMenu = container.querySelector('#topbar-user-menu');
+
+      expect(notifBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(userBtn.getAttribute('aria-expanded')).toBe('false');
+
+      // Open notifications
+      await act(async () => {
+        notifBtn.click();
+      });
+      expect(notifBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(notifMenu.getAttribute('aria-hidden')).toBe('false');
+
+      // Opening user menu closes notifications cleanly (mutual exclusion)
+      await act(async () => {
+        userBtn.click();
+      });
+      expect(userBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(userMenu.getAttribute('aria-hidden')).toBe('false');
+      expect(notifBtn.getAttribute('aria-expanded')).toBe('false');
+
+      // Outside pointerdown closes open dropdown
+      await act(async () => {
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      expect(userBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(userMenu.getAttribute('aria-hidden')).toBe('true');
+
+      // Escape closes notifications
+      await act(async () => {
+        notifBtn.click();
+      });
+      expect(notifBtn.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(notifBtn.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('ModalPortal portals to document.body when #root exists, locks body scroll, centers overlay, and handles Escape safely', async () => {
+    const fakeRoot = document.createElement('div');
+    fakeRoot.id = 'root';
+    const mountNode = document.createElement('div');
+    fakeRoot.appendChild(mountNode);
+    document.body.appendChild(fakeRoot);
+
+    const onClose = vi.fn();
+    const root = createRoot(mountNode);
+
+    try {
+      await act(async () => {
+        root.render(
+          <ModalPortal open onClose={onClose}>
+            <div role="dialog" aria-modal="true" className="my-auto mx-auto w-full max-w-[540px]">
+              Portal Modal Content
+            </div>
+          </ModalPortal>,
+        );
+      });
+
+      // Portaled outside mountNode directly under document.body
+      expect(mountNode.querySelector('[role="dialog"]')).toBeNull();
+      const bodyDialog = document.body.querySelector('[role="dialog"]');
+      expect(bodyDialog).not.toBeNull();
+      expect(bodyDialog.textContent).toContain('Portal Modal Content');
+
+      const backdrop = bodyDialog.parentElement;
+      expect(backdrop.className).toContain('fixed');
+      expect(backdrop.className).toContain('inset-0');
+      expect(backdrop.className).toContain('w-full');
+      expect(backdrop.className).toContain('max-w-full');
+      expect(backdrop.className).toContain('overflow-x-hidden');
+      expect(backdrop.className).toContain('justify-center');
+      expect(backdrop.className).toContain('overflow-y-auto');
+
+      // Body scroll is locked while open
+      expect(document.documentElement.style.overflow).toBe('hidden');
+      expect(document.body.style.overflow).toBe('hidden');
+
+      // Escape triggers onClose
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Unmounting restores body scroll cleanly
+      await act(async () => {
+        root.unmount();
+      });
+      expect(document.documentElement.style.overflow).toBe('');
+      expect(document.body.style.overflow).toBe('');
+    } finally {
+      fakeRoot.remove();
+    }
+  });
+
+  it('AddStudentModal uses responsive viewport bounds and CSS isolates overflow-x-auto containment', async () => {
+    const fakeRoot = document.createElement('div');
+    fakeRoot.id = 'root';
+    const mountNode = document.createElement('div');
+    fakeRoot.appendChild(mountNode);
+    document.body.appendChild(fakeRoot);
+
+    const root = createRoot(mountNode);
+    const modalOptions = {
+      batches: [{ id: 'b1', code: 'B1', name: 'Batch 1' }],
+      courses: [],
+      trainers: [],
+      sandboxes: [],
+    };
+    try {
+      await act(async () => {
+        root.render(
+          <AddStudentModal
+            open
+            options={modalOptions}
+            onClose={() => {}}
+            onSaved={() => {}}
+          />,
+        );
+      });
+
+      const dialog = document.body.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog.className).toContain('w-full');
+      expect(dialog.className).toContain('max-w-[680px]');
+      expect(dialog.className).toContain('max-h-[calc(100dvh-24px)]');
+
+      const cssPath = path.resolve(process.cwd(), 'src/styles/styles.css');
+      const cssSource = fs.readFileSync(cssPath, 'utf8');
+      expect(cssSource).toMatch(/\.overflow-x-auto\s*\{[\s\S]*contain:\s*layout/);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      fakeRoot.remove();
     }
   });
 });

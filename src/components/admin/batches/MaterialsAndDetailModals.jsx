@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Calendar, ExternalLink, Loader2, SquarePen, Users, X } from 'lucide-react';
 import { adminSessionsService } from '../../../services/adminSessionsService.js';
+import ModalPortal from '../../common/ModalPortal.jsx';
 
 export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
   if (!open || !session) return null;
@@ -9,14 +10,14 @@ export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
   const isUrl = /^https?:\/\//i.test(rawMaterials);
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="session-materials-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[540px] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3">
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-materials-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[540px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[10px] bg-[#EBF4FF] text-[#1E88E5] flex items-center justify-center shrink-0">
               <BookOpen size={18} />
@@ -40,7 +41,7 @@ export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
           <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E7EEF2] space-y-2">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7A86]">
               Module & Trainer
@@ -58,7 +59,7 @@ export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
               Curriculum Resource / Materials
             </div>
             {rawMaterials ? (
-              <div className="p-3.5 rounded-[12px] border border-[#DCE5EB] bg-white flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-[12px] border border-[#DCE5EB] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-[13px] text-[#1B2124] break-all">{rawMaterials}</span>
                 {isUrl ? (
                   <a
@@ -91,7 +92,7 @@ export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
           ) : null}
         </div>
 
-        <div className="px-6 py-4 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+        <div className="px-4 sm:px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           {onEdit ? (
             <button
               type="button"
@@ -114,7 +115,7 @@ export function SessionMaterialsModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }
 
@@ -153,14 +154,14 @@ export function AdminSessionDetailModal({ open, session, onClose, onEdit }) {
   const roster = detail?.roster || [];
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-[#0E1824]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="admin-session-detail-title"
-    >
-      <div className="bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3">
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="admin-session-detail-title"
+        className="my-auto mx-auto bg-white rounded-[18px] border border-[#E1E8EE] shadow-xl w-full max-w-[680px] max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-[#EEF3F6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[10px] bg-[#EBF4FF] text-[#1E88E5] flex items-center justify-center shrink-0">
               <Calendar size={18} />
@@ -184,7 +185,7 @@ export function AdminSessionDetailModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
           {error ? (
             <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12.5px]">
               {error}
@@ -232,8 +233,8 @@ export function AdminSessionDetailModal({ open, session, onClose, onEdit }) {
                 No students enrolled in this batch yet.
               </div>
             ) : (
-              <div className="border border-[#E7EEF2] rounded-[12px] overflow-hidden max-h-[260px] overflow-y-auto">
-                <table className="w-full text-left border-collapse text-[12px]">
+              <div className="border border-[#E7EEF2] rounded-[12px] overflow-x-auto max-h-[260px] overflow-y-auto">
+                <table className="w-full text-left border-collapse text-[12px] min-w-[440px]">
                   <thead className="bg-[#F8FAFC] border-b border-[#E7EEF2] sticky top-0">
                     <tr>
                       <th className="py-2 px-3 font-semibold text-[#5C6B73]">Reg No</th>
@@ -273,7 +274,7 @@ export function AdminSessionDetailModal({ open, session, onClose, onEdit }) {
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-[#EEF3F6] flex items-center justify-end gap-2.5">
+        <div className="px-4 sm:px-6 py-4 border-t border-[#EEF3F6] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           {onEdit ? (
             <button
               type="button"
@@ -296,6 +297,6 @@ export function AdminSessionDetailModal({ open, session, onClose, onEdit }) {
           </button>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }
